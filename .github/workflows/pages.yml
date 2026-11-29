@@ -28,8 +28,7 @@ jobs:
           workspaces: site
       - uses: udoprog/actions@trug
       - run: cargo test --manifest-path site/Cargo.toml
-      - run: trug build -c site/Trug.toml --release --public-url /track/
-      - run: if [ -f site/install.sh ]; then cp site/install.sh site/dist/install.sh; fi
+      - run: trug build -c site/Trug.toml --release --locked --public-url /track/
       - uses: actions/configure-pages@v6
       - uses: actions/upload-pages-artifact@v5
         with:

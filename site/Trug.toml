@@ -5,3 +5,8 @@ dist = "dist"
 [watch]
 watch = [".", "../crates/frontend/help"]
 ignore = ["target", "dist"]
+
+[[module]]
+package = "reinstallme-trug"
+version = "0.1"
+config = { name = "track", repo = "udoprog/track", platforms = ["x86_64-linux", "aarch64-macos"], version = "dated", windows = "zip" }
