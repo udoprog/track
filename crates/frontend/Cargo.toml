@@ -8,7 +8,7 @@ crate-type = ["cdylib", "rlib"]
 
 [dependencies]
 api = { path = "../api", features = ["js", "yew"] }
-auth = { package = "watchword", version = "0.6", features = ["musliweb06", "yew023"] }
+auth = { package = "watchword", version = "0.7", features = ["musliweb06", "yew023"] }
 koine = "0.3"
 
 derive_more = { version = "2.1.1", features = ["display"] }
