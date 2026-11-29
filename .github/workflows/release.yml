@@ -70,11 +70,7 @@ jobs:
     steps:
     - uses: udoprog/actions@kick
     - uses: actions/download-artifact@v8
-      with: {name: release-windows-latest, path: release}
-    - uses: actions/download-artifact@v8
-      with: {name: release-macos-latest, path: release}
-    - uses: actions/download-artifact@v8
-      with: {name: release-ubuntu-latest, path: release}
+      with: {pattern: "release-*", merge-multiple: true, path: release}
     - run: kick gh release --upload "release/*" --github-action
       env:
         GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
