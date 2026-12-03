@@ -62,7 +62,7 @@ pub(crate) fn NumberingsEditor(props: &Props) -> Html {
                             <ReorderHandle class={dim.clone()} />
 
                             <span class={classes!(class::INPUT_LABEL, class::HAS_TEXT, dim.clone())}>
-                                <span class={classes!(class::LOGO, class::logo(&pref.system))} data-system={pref.system.clone()} />
+                                <span class={classes!(class::LOGO, crate::logo::class(&pref.system))} data-system={pref.system.clone()} />
                             </span>
 
                             <span class={classes!(class::INPUT_LABEL, class::HAS_TEXT, class::GROW, sockel::class::CLUSTER, sockel::class::TIGHT, dim.clone())}>

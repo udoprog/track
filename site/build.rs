@@ -7,11 +7,7 @@ use std::path::Path;
 #[path = "manual.rs"]
 mod manual;
 
-include!("style.rs");
-
 fn main() -> Result<(), Box<dyn Error>> {
-    style().compile();
-
     let help = Path::new("..").join(manual::HELP);
     let icons = Path::new("../crates/frontend/icons");
     println!("cargo::rerun-if-changed={}", help.display());

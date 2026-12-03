@@ -73,7 +73,7 @@ pub(crate) fn SyncKindsEditor(props: &Props) -> Html {
                             <ReorderHandle />
 
                             <span class={classes!(class::INPUT_LABEL, class::HAS_TEXT)}>
-                                <span class={classes!(class::LOGO, class::logo(source.as_id()))} />
+                                <span class={classes!(class::LOGO, crate::logo::class(source.as_id()))} />
                             </span>
 
                             { for capability.iter().map(|kind| {

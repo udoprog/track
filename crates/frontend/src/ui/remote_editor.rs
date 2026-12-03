@@ -445,7 +445,7 @@ impl Component for RemoteEditor {
 
                             let identifier = html! {
                                 <>
-                                    <span class={classes!(class::LOGO, class::logo(r.remote.remote.source().as_id()))} aria-hidden="true" />
+                                    <span class={classes!(class::LOGO, crate::logo::class(r.remote.remote.source().as_id()))} aria-hidden="true" />
 
                                     <span class={class::MONO} data-testid="remote-id">
                                         {r.remote.remote.value().to_string()}

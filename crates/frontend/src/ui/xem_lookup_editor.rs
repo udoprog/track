@@ -52,7 +52,7 @@ pub(crate) fn XemLookupEditor(props: &Props) -> Html {
                         <ReorderHandle />
 
                         <span class={classes!(class::INPUT_LABEL, class::HAS_TEXT)}>
-                            <span class={classes!(class::LOGO, class::logo(source.as_id()))} />
+                            <span class={classes!(class::LOGO, crate::logo::class(source.as_id()))} />
                         </span>
 
                         <span class={classes!(class::INPUT_LABEL, class::HAS_TEXT)}>{format!("{} id", source.as_label())}</span>

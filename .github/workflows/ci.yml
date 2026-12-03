@@ -34,6 +34,15 @@ jobs:
         components: clippy
     - run: cargo clippy --workspace --all-features --all-targets
 
+  trug:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v7
+    - uses: dtolnay/rust-toolchain@stable
+    - run: cargo install --git https://github.com/udoprog/trug trug
+    - run: trug check
+    - run: trug check -c site/Trug.toml
+
   rustfmt:
     runs-on: ubuntu-latest
     steps:

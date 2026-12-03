@@ -1860,7 +1860,7 @@ impl NumberingEditor {
             html! {
                 <Button class={class::NUMBERING_BASIS_OPTION} title={format!("Suggest from {}", api::xem_system_label(&system))} onclick={link.callback(move |_: MouseEvent| Msg::SuggestFrom(system.clone()))}>
                     for s in group {
-                        <span class={classes!(class::LOGO, class::logo(s))} aria-hidden="true" />
+                        <span class={classes!(class::LOGO, crate::logo::class(s))} aria-hidden="true" />
                     }
                     <span class={class::NUMBERING_BASIS_NAME}>{names}</span>
                     <span class={class::TEXT_MUTED}>{format!("{episodes} episodes in {ranges}")}</span>
@@ -2019,7 +2019,7 @@ impl NumberingEditor {
 
             html! {
                 <span class={class::NUMBERING_MAP_SOURCE} title={label.clone()}>
-                    <span class={classes!(class::LOGO, class::logo(c.side.logo()))} aria-hidden="true" />
+                    <span class={classes!(class::LOGO, crate::logo::class(c.side.logo()))} aria-hidden="true" />
                     <span class={classes!("numbering-map-label", sockel::class::VISUALLY_HIDDEN)}>{label.clone()}</span>
                     <select class={classes!(sockel::class::INPUT, sockel::class::NATIVE_SELECT, class::NUMBERING_MAP_IN_VIEW, sockel::class::NUMERIC)} aria-label={format!("{label} season in view")} title={format!("{label} season in view: pick one to jump to it")} {onchange}>
                         if current.is_none() {
@@ -2500,7 +2500,7 @@ impl NumberingEditor {
                 <>
                     { cells(r.season, r.first, r.last) }
                     <span class={classes!(class::ICON, class::ICON_ARROWS_RIGHT_LEFT)} aria-hidden="true" />
-                    <span class={classes!(class::LOGO, class::logo(&r.system))} title={api::xem_system_label(&r.system).to_owned()} />
+                    <span class={classes!(class::LOGO, crate::logo::class(&r.system))} title={api::xem_system_label(&r.system).to_owned()} />
                     { cells(r.target_season, r.target_first, r.target_last()) }
                 </>
             },

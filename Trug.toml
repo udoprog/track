@@ -3,6 +3,14 @@ target = "crates/frontend/index.html"
 # The server embeds dist/ at the repository root.
 dist = "dist"
 
+[style]
+classes = "src/style.rs"
+prefix = "track-"
+# watchword's sign-in and account forms (the auth rules in _index.scss).
+foreign = ["auth-*"]
+# The help pages name icons at runtime (`icon:` links).
+dynamic = ["track-icon-*"]
+
 # The generated Sass lists are written by the pre_build hook below; ignore them so
 # rewriting them doesn't retrigger the watcher into a rebuild loop. A server run
 # from the checkout writes its database and image cache here, and .claude holds
@@ -24,11 +32,8 @@ command = "cargo"
 command_arguments = ["run", "-p", "tools", "--", "scss"]
 
 [[proxy]]
-rewrite = "/ws"
 backend = "ws://127.0.0.1:3000/ws"
-ws = true
 
 [[proxy]]
-rewrite = "/api/"
 backend = "http://127.0.0.1:3000/api/"
 no_redirect = true

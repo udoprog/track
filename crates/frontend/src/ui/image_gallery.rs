@@ -113,7 +113,7 @@ pub(crate) fn ImageGallery(props: &Props) -> Html {
                                     <Image class={classes!(selected.then_some(class::SELECTED))} src={img.image.clone()} />
                                 </Button>
                                 <div class={class::GALLERY_META}>
-                                    <span class={classes!(class::LOGO, class::logo(source))} title={title} />
+                                    <span class={classes!(class::LOGO, crate::logo::class(source))} title={title} />
                                     if selected {
                                         <span class={class::BADGE}>{"Current"}</span>
                                     }

@@ -2,6 +2,12 @@
 target = "index.html"
 dist = "dist"
 
+[style]
+classes = "src/style.rs"
+prefix = "site-"
+# The manual's samples, written into its HTML by the build script.
+sources = ["manual.rs"]
+
 [watch]
 watch = [".", "../crates/frontend/help"]
 ignore = ["target", "dist"]

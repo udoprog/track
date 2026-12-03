@@ -33,7 +33,7 @@ jobs:
       with:
         targets: wasm32-unknown-unknown
     - uses: Swatinem/rust-cache@v2
-    - uses: udoprog/actions@trug
+    - run: cargo install --git https://github.com/udoprog/trug trug
     - run: trug build --release
     - uses: actions/upload-artifact@v7
       with:

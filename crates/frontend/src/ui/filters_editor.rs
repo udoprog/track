@@ -281,7 +281,7 @@ impl FiltersEditor {
                     {for v.iter().map(|s| {
                         html! {
                             <span class={class::ITEM_INLINE}>
-                                <span class={classes!(class::LOGO, class::logo(s.as_id()))} title={s.as_label()} />
+                                <span class={classes!(class::LOGO, crate::logo::class(s.as_id()))} title={s.as_label()} />
                             </span>
                         }
                     })}
@@ -480,7 +480,7 @@ impl FiltersEditor {
 
                         html! {
                             <Button role="switch" checked={Some(checked)} title={source.as_label()} onclick={on_toggle}>
-                                <span class={classes!(class::LOGO, class::logo(source.as_id()))} />
+                                <span class={classes!(class::LOGO, crate::logo::class(source.as_id()))} />
                             </Button>
                         }
                     })}

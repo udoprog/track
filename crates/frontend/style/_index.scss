@@ -1,5 +1,5 @@
-// The app's own rules, after sockel's (compiled first by build.rs, with the
-// settings there), so they refine them.
+// The app's own rules, after sockel's (`_sockel.scss`, configured there), so
+// they refine them.
 @use 'sockel' as p;
 @use 'vars' as v;
 @use 'theme';

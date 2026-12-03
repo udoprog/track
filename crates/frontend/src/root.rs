@@ -7,8 +7,6 @@ use crate::app::App;
 use crate::class;
 use crate::l10n;
 
-const STYLESHEET: &str = include_str!(concat!(env!("OUT_DIR"), "/style.css"));
-
 /// Signs the user in before the app, and its websocket, start.
 #[function_component]
 pub(super) fn Root() -> Html {
@@ -17,7 +15,6 @@ pub(super) fn Root() -> Html {
 
     html! {
         <>
-            <sockel::Styles css={STYLESHEET} />
             <ContextProvider<Phrases> context={(*phrases).clone()}>
                 <ContextProvider<IconSet> context={(*icons).clone()}>
                     <OverlayHost>

@@ -5,15 +5,11 @@ mod home;
 mod manual;
 mod route;
 
-/// The site's own classes (`style/`), from sockel-build. Those of the
+/// The site's own classes (`style/`), written by trug. Those of the
 /// manual's samples are written into its HTML by `manual.rs` instead.
 #[allow(dead_code)]
-mod class {
-    include!(concat!(env!("OUT_DIR"), "/classes.rs"));
-}
-
-/// sockel's CSS, then `style/`'s.
-const STYLESHEET: &str = include_str!(concat!(env!("OUT_DIR"), "/style.css"));
+#[path = "style.rs"]
+mod class;
 
 pub const GITHUB: &str = "https://github.com/udoprog/track";
 
@@ -94,7 +90,6 @@ fn App() -> Html {
 
     html! {
         <>
-            <sockel::Styles css={STYLESHEET} />
             <header class={class::BAR}>
                 <Cluster justify={Justify::Between} class={class::BAR_INNER}>
                     <a href="#/" class={class::BRAND}>

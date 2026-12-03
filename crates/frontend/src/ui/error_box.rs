@@ -23,7 +23,7 @@ pub(crate) fn ErrorBox(props: &Props) -> Html {
         <sockel::ErrorBox
             icon={html! { <span class={classes!(class::ICON, class::ICON_EXCLAMATION_TRIANGLE, class::DANGER)} /> }}
             {causes}
-            ondismiss={props.onclearerror.reform(|_| ())}
+            on_dismiss={props.onclearerror.reform(|_| ())}
             dismiss_label="Dismiss error">
             {message}
         </sockel::ErrorBox>

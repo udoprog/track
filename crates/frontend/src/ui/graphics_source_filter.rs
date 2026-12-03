@@ -29,7 +29,7 @@ pub(crate) fn GraphicsSourceFilter(props: &Props) -> Html {
 
                 html! {
                     <Button role="switch" checked={Some(checked)} title={source.to_string()} onclick={on_toggle}>
-                        <span class={classes!(class::LOGO, class::IN_LABEL, class::logo(source.as_str()))} />
+                        <span class={classes!(class::LOGO, class::IN_LABEL, crate::logo::class(source.as_str()))} />
                     </Button>
                 }
             })}

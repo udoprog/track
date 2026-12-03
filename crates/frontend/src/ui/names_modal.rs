@@ -43,7 +43,7 @@ pub(crate) fn NamesModal(props: &Props) -> Html {
                             html! {
                                 <>
                                     <h4 class={class::NAMES_TARGET} title={format!("{label} season {}", group.target.season)}>
-                                        <span class={classes!(class::LOGO, class::logo(&group.target.system))} aria-hidden="true" />
+                                        <span class={classes!(class::LOGO, crate::logo::class(&group.target.system))} aria-hidden="true" />
                                         <span>{format!("{label} Season {}", group.target.season)}</span>
                                     </h4>
 
@@ -89,7 +89,7 @@ fn view_name(n: &api::AltName) -> Html {
 
             <span class="alt-name-text">
                 {n.name.clone()}
-                <span class={classes!(class::ALT_NAME_ORIGIN, class::LOGO, class::logo(n.origin.as_id()))} role="img" title={format!("From {origin}")} aria-label={format!("From {origin}")} />
+                <span class={classes!(class::ALT_NAME_ORIGIN, class::LOGO, crate::logo::class(n.origin.as_id()))} role="img" title={format!("From {origin}")} aria-label={format!("From {origin}")} />
             </span>
         </div>
     }

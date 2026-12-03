@@ -537,7 +537,7 @@ impl ReleaseModal {
 fn view_source(source: api::RemoteSource) -> Html {
     html! {
         <span class={class::ITEM_INLINE} title={source.as_label()}>
-            <span class={classes!(class::LOGO, class::logo(source.as_id()))} />
+            <span class={classes!(class::LOGO, crate::logo::class(source.as_id()))} />
         </span>
     }
 }
