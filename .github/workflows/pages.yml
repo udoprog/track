@@ -30,7 +30,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: site
-      - run: cargo install --git https://github.com/udoprog/trug trug
+      - uses: udoprog/actions@trug
       - run: cargo test --manifest-path site/Cargo.toml
       - run: trug check -c site/Trug.toml
       - run: trug build -c site/Trug.toml --release --locked --public-url /track/
