@@ -100,8 +100,10 @@ fn contents() -> Html {
         <>
             <PageHead title={html! { "The track manual" }} />
             <p class={class::LEAD}>
-                { "The same pages track shows in its help panel: press the question mark in \
-                   the app's toolbar to search them while you use it." }
+                { "Learn how to set up track, add shows and movies, record what you watch, \
+                   and manage sources and users. These same pages are built into the \
+                   app; press the question-mark icon in the toolbar to search them at any \
+                   time." }
             </p>
             <CardGrid size={GridSize::Wide}>
                 { for PAGES.iter().map(|page| html! {

@@ -16,15 +16,15 @@ cargo install --path crates/track";
 const STRENGTHS: &[(&str, &str)] = &[
     (
         "One binary",
-        "The server, the web app and a SQLite database. Run it, open a browser, and you're in.",
+        "The server and web app ship as a single executable, with no separate database server to set up. Start it and open a browser.",
     ),
     (
-        "Your data stays yours",
-        "No ads, no recommendations engine and no account with someone else's service. Everything lives in one database file, and backups are plain JSON lines.",
+        "Local data",
+        "Everything lives on your own machine in a single SQLite file. Your tracked titles, watch history and preferences export to plain-text JSON at any time.",
     ),
     (
-        "The whole household",
-        "Everyone gets their own library, queue and history, and an admin hands out the sign-in links.",
+        "Shared server, separate lists",
+        "Everyone on the server shares one library of shows and movies, while keeping their own tracked list, watch history and preferences.",
     ),
 ];
 
@@ -38,34 +38,34 @@ struct Feature {
 /// What it does: one ticket each.
 const FEATURES: &[Feature] = &[
     Feature {
-        title: "Know what's next",
-        text: "What's Next puts the next episode of every show you watch up front, poster first. Upcoming and a weekly Schedule make sure a new season never sneaks past you.",
+        title: "See what's next",
+        text: "The dashboard opens on What's Next, showing the next episode of every show you follow and any tracked movies you have not watched yet. Upcoming and a weekly Schedule show new episodes and movies as they air.",
         page: Some(("watching", "Marking things watched")),
     },
     Feature {
-        title: "An honest history",
-        text: "Mark an episode or movie watched now, when it aired or at any time you pick, a whole season in one go. History lists every watch, newest first.",
-        page: Some(("watching#pending", "What pending means")),
+        title: "Keep your watch history",
+        text: "Mark an episode or movie watched now, when it originally aired, or at any time you choose. You can also mark a whole season at once, and History lists every watch newest first, including rewatches.",
+        page: Some(("watching#history", "Watch history")),
     },
     Feature {
-        title: "Metadata that gets it right",
-        text: "Synced from TheTVDB, TMDB and TVmaze, in the language you prefer. Attach several sources to a title and choose which one leads.",
+        title: "Multiple metadata sources",
+        text: "Pull titles, episodes, cast and air dates from TheTVDB, The Movie Database (TMDB) and TVmaze in your preferred language. Attach several sources to a title and choose which one takes priority.",
         page: Some(("remotes", "Remotes and syncing")),
     },
     Feature {
-        title: "Anime fans welcome",
-        text: "Episode numbering from XEM, AniDB and scene releases, with an editor to map one numbering onto another.",
-        page: Some(("numberings", "Other numberings")),
+        title: "Alternate episode numberings",
+        text: "Some shows, especially anime, split seasons differently across databases and release groups. Track pulls alternate episode numbers from XEM (a cross-reference for TheTVDB, AniDB and release-group numbering) and includes an editor to adjust how they line up.",
+        page: Some(("numberings", "Other numberings and names")),
     },
     Feature {
-        title: "Phones are first class",
-        text: "Every page is made for a narrow screen too. Live updates mean that what you mark on the sofa is already marked on the desktop.",
+        title: "Works on phones and desktops",
+        text: "Every page adapts to smaller screens, and changes sync live across your devices. Mark an episode watched on your phone and it updates on your desktop right away.",
         page: None,
     },
     Feature {
-        title: "Easy to run",
-        text: "Multiple users, registration links and optional Cloudflare Access sign-in, plus a kick profile that deploys it as a systemd service.",
-        page: Some(("settings", "Settings")),
+        title: "Multi-user access",
+        text: "Invite household members with one-time sign-in links, or let them sign in through Cloudflare Access. Run it on any machine, or deploy it as a Linux service.",
+        page: Some(("users", "Managing users")),
     },
 ];
 
@@ -169,12 +169,12 @@ pub fn Home() -> Html {
                         <h1 class={class::HERO_TITLE}>{ "Know what to watch tonight" }</h1>
                     </div>
                     <p class={class::LEAD}>
-                        { "track is a self-hosted tracker for the shows and movies you follow. It \
-                           keeps your watch history, tells you what's next and shows you what's \
-                           airing this week, all from one small server you run yourself." }
+                        { "track is a web app you run yourself to keep up with TV shows and \
+                           movies. Add the titles you follow, check off episodes as you watch \
+                           them, and see what is up next or airing this week." }
                     </p>
                     <Cluster>
-                        <Button variant={ButtonVariant::Primary} href="#install">{ "Get track" }</Button>
+                        <Button variant={ButtonVariant::Primary} href="#install">{ "Install" }</Button>
                         <Button href="#/manual/">{ "Read the manual" }</Button>
                         <Button variant={ButtonVariant::Ghost} href={GITHUB}>{ "GitHub" }</Button>
                     </Cluster>
@@ -195,7 +195,7 @@ pub fn Home() -> Html {
 
             <section class={class::SECTION}>
                 <Stack gap={Gap::Loose}>
-                    <SectionHead title={html! { "Tonight's programme" }} />
+                    <SectionHead title={html! { "What track does" }} />
                     <ul class={class::TICKETS}>
                         { for FEATURES.iter().enumerate().map(|(n, feature)| html! {
                             <li class={class::TICKET}>
@@ -221,10 +221,11 @@ pub fn Home() -> Html {
                     <Stack gap={Gap::Loose}>
                         <SectionHead title={html! { "Your library, on your shelf" }} />
                         <p>
-                            { "Track only follows what you add. Search TMDB and TheTVDB, press track, \
-                               and the show joins your library with its posters, seasons, cast and \
-                               air dates, synced from the sources you choose. Pick the posters and \
-                               backdrops you like from each title's gallery." }
+                            { "Track only follows what you add. Search TMDB and TheTVDB, press \
+                               Track, and the title joins your library with its seasons, cast, \
+                               air dates and artwork, synced from the sources you choose. You can \
+                               also pick which posters and backdrops to show from each title's \
+                               gallery." }
                         </p>
                         <p>
                             <a href="#/manual/finding">{ "Finding and adding shows and movies →" }</a>
@@ -253,13 +254,14 @@ pub fn Home() -> Html {
                     <p class={class::MUTED}>
                         { "Set " }<code>{ "TRACK_INSTALL_DIR" }</code>{ " to install elsewhere, or " }
                         <code>{ "TRACK_VERSION" }</code>
-                        { " to a release tag to pin one. On Windows, download the zip from the " }
-                        <a href={format!("{GITHUB}/releases")}>{ "releases" }</a>
+                        { " to a release tag to pin a specific version. On Windows, download the \
+                           zip archive from the " }
+                        <a href={format!("{GITHUB}/releases")}>{ "GitHub releases page" }</a>
                         { "." }
                     </p>
                     <p>
-                        { "Or build it from source. The server embeds the web app, so build that \
-                           first with " }
+                        { "Or build from source. The server embeds the web app, so build the \
+                           frontend first with " }
                         <a href="https://github.com/udoprog/trug">{ "trug" }</a>
                         { ":" }
                     </p>
@@ -270,12 +272,13 @@ pub fn Home() -> Html {
                     <p>
                         { "Run " }<code>{ "track" }</code>{ " and open " }
                         <code>{ "http://127.0.0.1:3000" }</code>
-                        { ". On first start the server logs a registration link for the \
-                           administrator; then add your TheTVDB and TMDB API keys under Settings \
-                           and search for something you're watching." }
+                        { ". On first start, the server prints a one-time registration link in \
+                           its log. Open it to choose your administrator password, then add your \
+                           free TheTVDB and TMDB API keys under Settings so track can search and \
+                           sync shows and movies." }
                     </p>
                     <p>
-                        <a href="#/manual/settings">{ "Settings and API keys →" }</a>
+                        <a href="#/manual/getting-started">{ "Getting started and API keys →" }</a>
                     </p>
                 </Stack>
             </section>

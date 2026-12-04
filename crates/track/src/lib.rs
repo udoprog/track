@@ -2,24 +2,21 @@
 //! [<img alt="docs.rs" src="https://img.shields.io/badge/docs.rs-track-66c2a5?style=for-the-badge&logoColor=white&logo=data:image/svg+xml;base64,PHN2ZyByb2xlPSJpbWciIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyIgdmlld0JveD0iMCAwIDUxMiA1MTIiPjxwYXRoIGZpbGw9IiNmNWY1ZjUiIGQ9Ik00ODguNiAyNTAuMkwzOTIgMjE0VjEwNS41YzAtMTUtOS4zLTI4LjQtMjMuNC0zMy43bC0xMDAtMzcuNWMtOC4xLTMuMS0xNy4xLTMuMS0yNS4zIDBsLTEwMCAzNy41Yy0xNC4xIDUuMy0yMy40IDE4LjctMjMuNCAzMy43VjIxNGwtOTYuNiAzNi4yQzkuMyAyNTUuNSAwIDI2OC45IDAgMjgzLjlWMzk0YzAgMTMuNiA3LjcgMjYuMSAxOS45IDMyLjJsMTAwIDUwYzEwLjEgNS4xIDIyLjEgNS4xIDMyLjIgMGwxMDMuOS01MiAxMDMuOSA1MmMxMC4xIDUuMSAyMi4xIDUuMSAzMi4yIDBsMTAwLTUwYzEyLjItNi4xIDE5LjktMTguNiAxOS45LTMyLjJWMjgzLjljMC0xNS05LjMtMjguNC0yMy40LTMzLjd6TTM1OCAyMTQuOGwtODUgMzEuOXYtNjguMmw4NS0zN3Y3My4zek0xNTQgMTA0LjFsMTAyLTM4LjIgMTAyIDM4LjJ2LjZsLTEwMiA0MS40LTEwMi00MS40di0uNnptODQgMjkxLjFsLTg1IDQyLjV2LTc5LjFsODUtMzguOHY3NS40em0wLTExMmwtMTAyIDQxLjQtMTAyLTQxLjR2LS42bDEwMi0zOC4yIDEwMiAzOC4ydi42em0yNDAgMTEybC04NSA0Mi41di03OS4xbDg1LTM4Ljh2NzUuNHptMC0xMTJsLTEwMiA0MS40LTEwMi00MS40di0uNmwxMDItMzguMiAxMDIgMzguMnYuNnoiPjwvcGF0aD48L3N2Zz4K" height="20">](https://docs.rs/track)
 //! [<img alt="manual" src="https://img.shields.io/badge/manual-track-b7410e?style=for-the-badge&logo=mdbook&logoColor=white" height="20">](https://udoprog.github.io/track/#/manual/)
 //!
-//! **Know what to watch tonight.** track is a self-hosted tracker for the shows
-//! and movies you follow. It keeps your watch history, tells you what's next,
-//! and shows you what's airing this week, all from one small server you run
-//! yourself.
+//! **Know what to watch tonight.** track is a web app you run yourself to keep
+//! up with TV shows and movies. Add the titles you follow, check off episodes
+//! as you watch them, and see what is up next or airing this week.
 //!
-//! No ads, no recommendations engine, no account with someone else's service.
-//! Just your library, your history, and a fast web app that works as well on
-//! your phone as on your desktop.
-//!
-//! * **One binary.** The server, the web app and a SQLite database. Install it,
-//!   run it, open a browser.
-//! * **Your data stays yours.** Everything lives in a single database file, and
-//!   the parts that can't be synced back can be exported as plain JSON lines.
-//! * **Built for the whole household.** Every user has their own library,
-//!   queue and history, and an admin hands out sign-in links.
+//! * **One binary.** The server and web app ship as a single executable, with
+//!   no separate database server to set up. Start it and open a browser.
+//! * **Local data.** Everything lives on your own machine in a single SQLite
+//!   file. Your tracked titles, watch history and preferences export to
+//!   plain-text JSON at any time.
+//! * **Shared server, separate lists.** Everyone on the server shares one
+//!   library of shows and movies, while keeping their own tracked list, watch
+//!   history and preferences.
 //!
 //! **[Visit the site 🎬][site]** or **[read the manual 📖][manual]**, which
-//! walks through finding, tracking and watching, one task at a time.
+//! walks through setup, adding titles and tracking what you watch.
 //!
 //! track is the latest incarnation of [ontv], which in turn grew out of an old
 //! Python CLI of mine. It is written in Rust from end to end, with a web
@@ -34,19 +31,22 @@
 //!
 //! ## What it does
 //!
-//! * **What's Next** puts the next episode of every show you're watching up
-//!   front, with one button to mark it watched. **Upcoming**, a weekly
-//!   **Schedule**, a **Queue** and a **History** cover the rest.
-//! * Mark an episode or movie watched now, when it aired, or at any time you
-//!   pick, and import years of history from [ontv] in one command.
-//! * Metadata from [TheTVDB], [TheMovieDB] and [TVmaze], with episode numbering
-//!   from [XEM], [AniDB] and scene releases for when the sources disagree.
-//!   Anime fans, this one is for you.
-//! * Live updates over a websocket, phones as first class, light and dark
+//! * **What's Next** puts the next episode of every show you track, along with
+//!   any tracked movies you have not watched yet, up front with one button to
+//!   mark them watched. **Upcoming**, a weekly **Schedule** and **History**
+//!   round out the dashboard, with background syncing shown in the **Queue**.
+//! * Mark an episode or movie watched now, when it originally aired, or at any
+//!   time you pick; you can also mark a whole season at once. Existing history
+//!   can be imported from [ontv] in one command.
+//! * Metadata from [TheTVDB], [TheMovieDB] and [TVmaze] in your preferred
+//!   language, plus alternate episode numberings from [XEM] (a cross-reference
+//!   for TheTVDB, [AniDB] and release-group numbering) for shows where sources
+//!   split seasons differently.
+//! * Live updates over a websocket across phones and desktops, light and dark
 //!   themes, and a searchable help panel built from the manual.
-//! * Multiple users, registration links, login throttling, optional
-//!   [Cloudflare Access] sign-in, JSON-lines backups and a [kick] deploy
-//!   profile.
+//! * Multiple users with one-time registration links, login throttling,
+//!   optional [Cloudflare Access] sign-in, plain-text JSON backups and a [kick]
+//!   deploy profile for Linux systemd hosts.
 //!
 //! [TheTVDB]: https://thetvdb.com
 //! [TheMovieDB]: https://www.themoviedb.org
@@ -66,10 +66,11 @@
 //! ```
 //!
 //! Set `TRACK_INSTALL_DIR` to install elsewhere, or `TRACK_VERSION` to a
-//! release tag to pin one. On Windows, download the zip from the [releases].
+//! release tag to pin a specific version. On Windows, download the zip archive
+//! from the [releases] page.
 //!
-//! Or build it from source. The server embeds the web app, so build that first
-//! with [trug]:
+//! Or build from source. The server embeds the web app, so build the frontend
+//! first with [trug]:
 //!
 //! ```sh
 //! git clone https://github.com/udoprog/track
@@ -79,12 +80,13 @@
 //! ```
 //!
 //! Run `track` and open <http://127.0.0.1:3000>. On first start, with no users,
-//! the server logs a registration link for the administrator `root`. Open it to
-//! choose a password and sign in. `--bootstrap-admin` names the administrator
-//! by another login, or by an email.
+//! the server logs a one-time registration link for the administrator `root`.
+//! Open it to choose a password and sign in. `--bootstrap-admin` names the
+//! administrator by another login, or by an email.
 //!
-//! Then add your API keys for TheTVDB and TheMovieDB under [Settings], search
-//! for something you're watching, track it, and you're off.
+//! Once signed in, add your free API keys for TheTVDB and The Movie Database
+//! (TMDB) under [Settings], search for a show or movie, and press Track to add
+//! it to your library.
 //!
 //! By default the server listens on `127.0.0.1:3000`, stores its state in
 //! `track.db`, and caches images in `image-cache`. See `--help` for how to

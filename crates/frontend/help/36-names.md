@@ -2,34 +2,36 @@ id: names
 title: Other names
 
 Many shows go by more than one title: a translated or romanised title, the
-original one, a shortened or older one, or the name release groups use for
-it. Single seasons can have names of their own too, such as an anime's
-second cour. [XEM](remotes) collects these, each with its language, and
-track lists the ones it has under the show's ![Names](button:tag) **Names**
-action, titled **Other names**.
+original title, a shortened or earlier name, or the name release groups use.
+Individual seasons can have their own titles too, such as the second
+broadcast part (cour) of an anime. [XEM](remotes) collects these alternate
+names along with their languages, and track displays them under the show's
+![Names](button:tag) **Names** button.
 
-The list shows the names for the whole show first, then each season's.
-XEM names seasons by TheTVDB or another numbering, so a season's names sit
-under the season of that numbering they belong to, such as **TheTVDB
-Season 2**; which seasons those are follows the show's [episode
-numbering](numberings). The show's own titles are left out of its list.
+The list shows titles for the whole show first, followed by season titles.
+Because XEM groups seasons using TheTVDB or another numbering, each season's
+names appear under that numbering's label (for example, **TheTVDB Season
+2**), following the show's [episode numbering](numberings). Titles track
+already stores from the show's main source are left out to avoid duplicates.
 
-Each name has its language beside it and its source, such as **XEM**,
-after it. XEM gives most languages as country codes, so track reads `us`
-as English and `jp` as Japanese; hovering the language shows the code the
-source gave. A name whose source gives no language, or a code track can't
-place, reads **Unknown language**.
+Each name shows its language beside it and its source (such as **XEM**) after
+it. Because XEM records most languages as country codes, track reads `us` as
+English and `jp` as Japanese; hover over the language to see the raw code
+from the source. Names without a language, or with a code track cannot
+recognise, appear under **Unknown language**.
 
 ## Where they come from
 
-The names are fetched with the show's XEM mappings when it syncs, as long as
-it has an XEM remote that is turned on. Shows XEM doesn't know, and shows it
-knows no other names for, have no **Names** action. The list can't be edited
-in track; a missing or wrong name is fixed on XEM's website.
+Alternate names are fetched alongside a show's XEM episode mappings whenever
+the show syncs, as long as its XEM remote is enabled. If XEM does not list
+the show or has no alternate names for it, the **Names** button is hidden.
+
+The list is read-only in track; to add or correct a name, edit it on XEM's
+website.
 
 ## What track uses them for
 
-The names are there for reference, to recognise a show under another title.
-Syncing also uses them, beside the show's own titles, to find the show's
-page on XEM's website for its XEM remote's link. Track's search doesn't look
-at them.
+Alternate names are shown for reference so you can recognise a show under
+another title. During a sync, track also checks them alongside the show's own
+titles to find its page on XEM's website. They are not included in track's
+search.

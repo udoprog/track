@@ -1,25 +1,29 @@
 id: getting-started
 title: Getting started
 
-A new track server starts with no users. On its first start it creates the
-administrator, `root` unless the server was started with another, and logs a
-*registration link* for them. Open the link to choose a password; you are
-signed in once it is set.
+Setting up track takes two steps: creating your administrator password, and
+adding API keys so track can look up shows and movies.
+
+When you start a fresh track server for the first time, it creates an
+administrator account (`root` by default, unless configured otherwise) and
+prints a one-time *registration link* in the server log. Open that link in
+your browser to choose a password and sign in.
 
 ![The registration page: the login it is for, and the password
 fields](images/register.webp)
 
-A link works once and expires after a week. An administrator who has lost
-theirs, or their password, can print a new one on the server with
-`track issue-link <login>`.
+Each link works once and expires after seven days. If you lose the link or
+forget your password later, run `track issue-link <login>` on the server to
+print a new one.
 
 ## API keys
 
-Track finds and syncs shows and movies through TheTVDB and TMDB, and needs
-an API key for each. Both sites hand them out for free from your account
-settings there. Paste them under ![Settings](icon:cog-6-tooth)
-**Settings > API keys**; until a key is set, that source is not searched or
-synced. TheTVDB's subscriber PIN is optional.
+Track fetches show and movie details from The Movie Database (TMDB) and
+TheTVDB. Both offer free API keys in their account settings. Paste your keys
+under ![Settings](icon:cog-6-tooth) **Settings > API keys**.
+
+Until a key is set, that source is skipped. TMDB covers both shows and movies,
+while TheTVDB adds show metadata. TheTVDB's subscriber PIN is optional.
 
 ![The API keys settings, with both keys filled in and
 hidden](images/api-keys.webp)
@@ -31,6 +35,6 @@ hidden](images/api-keys.webp)
 - [Invite the people](users) you share the server with.
 - Look through [Settings](settings) for your theme, time zone and language.
 
-The ![Help](icon:question-mark-circle) button in the toolbar opens this help
-from any page, and the ![Help](icon:question-mark-circle) beside a heading
-opens the part about it.
+Use the ![Help](icon:question-mark-circle) button in the toolbar to open this
+guide from any page, or click the ![Help](icon:question-mark-circle) icon
+beside a heading to jump straight to that topic.
