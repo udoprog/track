@@ -338,6 +338,9 @@ impl History {
                     <span class={classes!(class::SCHEDULE_TIME, sockel::class::NUMERIC)}>
                         <span>{span}</span>
                         <span class={class::BADGE}>{range}</span>
+                        if newest.ignored {
+                            <span class={class::BADGE}>{"Ignored"}</span>
+                        }
                     </span>
 
                     <Button
@@ -396,6 +399,9 @@ impl History {
                     <Link {to} class={classes!(class::SCHEDULE_TIME, class::HISTORY_WATCH, sockel::class::NUMERIC)} title={format!("Open {code}")}>
                         <span>{when}</span>
                         <span class={class::BADGE}>{code.to_string()}</span>
+                        if watch.ignored {
+                            <span class={class::BADGE}>{"Ignored"}</span>
+                        }
                         if let Some(title) = &episode.title {
                             <span class={classes!("history-episode-title", sockel::class::TRUNCATE)}>{title.clone()}</span>
                         }

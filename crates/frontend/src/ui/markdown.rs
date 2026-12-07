@@ -21,7 +21,7 @@ use yew::virtual_dom::{VList, VNode, VTag, VText};
 
 use crate::class;
 use crate::router::MediaSelection;
-use crate::ui::{Button, MarkTimeMenu, MediaKindToggle, Tracked};
+use crate::ui::{Button, IgnoreChoice, MarkTimeMenu, MediaKindToggle, Tracked};
 
 /// Where the files under `help/images/` are served, by the copy in
 /// `index.html`.
@@ -45,7 +45,7 @@ pub(crate) fn demo(name: &str) -> Option<Html> {
             </span>
         },
         "mark-watched" => html! {
-            <MarkTimeMenu quick={true} variant="primary" icon={class::ICON_CHECK} title="Mark watched" prompt="When did you watch this episode?" on_confirm={Callback::noop()} />
+            <MarkTimeMenu quick={true} variant="primary" icon={class::ICON_CHECK} title="Mark watched" prompt="When did you watch this episode?" ignore={IgnoreChoice::new("Ignore this episode as of when?", Callback::noop())} on_confirm={Callback::noop()} />
         },
         _ => return None,
     };

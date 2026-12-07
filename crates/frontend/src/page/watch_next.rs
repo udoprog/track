@@ -14,8 +14,8 @@ use crate::class;
 use crate::error::{CustomContext, Error, Message};
 use crate::router::{MediaSelection, Route, ShowDetailQuery};
 use crate::ui::{
-    Button, Confirm, ContextMenu, DurationInput, Image, Link, MarkTimeMenu, Pager, TimePreset,
-    Variant,
+    Button, Confirm, ContextMenu, DurationInput, IgnoreChoice, Image, Link, MarkTimeMenu, Pager,
+    TimePreset, Variant,
 };
 
 struct PendingState {
@@ -62,7 +62,7 @@ pub(crate) enum Msg {
     AppBroadcast(Result<ws::Packet<api::AppBroadcast>, ws::Error>),
     PendingLoaded(Result<ws::Packet<api::ListPending>, ws::Error>),
     ConfigLoaded(Result<ws::Packet<api::GetPreferences>, ws::Error>),
-    MarkWatched(api::WatchedKind, api::MarkTime),
+    MarkWatched(api::WatchedKind, api::MarkTime, bool),
     MarkWatchedDone(Result<ws::Packet<api::MarkWatched>, ws::Error>),
     /// Hover a pending item: drive the page background from its backdrop, kept.
     HoverBackdrop(Option<String>),
@@ -380,7 +380,7 @@ impl WatchNext {
                 }
                 Ok(false)
             }
-            Msg::MarkWatched(kind, mark_time) => {
+            Msg::MarkWatched(kind, mark_time, ignored) => {
                 if self.channel.is_open() {
                     self._mark_req = self
                         .channel
@@ -388,7 +388,7 @@ impl WatchNext {
                         .body(api::MarkWatchedRequest {
                             kind,
                             mark_time,
-                            ignored: false,
+                            ignored,
                         })
                         .on_packet(ctx.link().callback(Msg::MarkWatchedDone))
                         .send();
@@ -433,7 +433,12 @@ impl WatchNext {
                 Ok(true)
             }
             Msg::SkipEpisodeDone(result) => {
-                result.context(Message::SkippingEpisode)?;
+                let response = result
+                    .context(Message::SkippingEpisode)?
+                    .decode()
+                    .context(Message::SkippingEpisode)?;
+
+                self.background.offer_undo(&response);
 
                 if self.channel.is_open() {
                     self.load_pending(ctx);
@@ -712,6 +717,14 @@ impl WatchNext {
             None
         };
 
+        let ignore = skip_ids.map(|_| {
+            IgnoreChoice::new(
+                "Ignore this episode as of when?",
+                ctx.link()
+                    .callback(move |mark_time| Msg::MarkWatched(kind, mark_time, true)),
+            )
+        });
+
         let confirming = self.confirming_skip.is_some() && (self.confirming_skip == skip_ids);
 
         let title = match &pending.info {
@@ -781,9 +794,9 @@ impl WatchNext {
                     <div class={classes!(sockel::class::CLUSTER, sockel::class::NOWRAP, sockel::class::TIGHT, sockel::class::BETWEEN)}>
                         <div class={class::INPUT_GROUP}>
                             if aired_in_past {
-                                <MarkTimeMenu quick=true variant="primary" icon={class::ICON_CHECK} title="Mark watched" prompt={format!("When did you watch this {}?", pending_kind.title())} preset={preset.clone()} on_confirm={ctx.link().callback(move |mark_time| Msg::MarkWatched(kind, mark_time))} />
+                                <MarkTimeMenu quick=true variant="primary" icon={class::ICON_CHECK} title="Mark watched" prompt={format!("When did you watch this {}?", pending_kind.title())} preset={preset.clone()} {ignore} on_confirm={ctx.link().callback(move |mark_time| Msg::MarkWatched(kind, mark_time, false))} />
                             } else {
-                                <Button icon={class::ICON_CHECK} variant={Variant::Primary} title="Mark watched" onclick={ctx.link().callback(move |_| Msg::MarkWatched(kind, api::MarkTime::Now))} />
+                                <Button icon={class::ICON_CHECK} variant={Variant::Primary} title="Mark watched" onclick={ctx.link().callback(move |_| Msg::MarkWatched(kind, api::MarkTime::Now, false))} />
                             }
                         </div>
 
@@ -794,7 +807,7 @@ impl WatchNext {
                                 <Button key="skip-button" node_ref={anchor.clone()} icon={class::ICON_FORWARD} title="Skip episode" expanded={Some(confirming)} haspopup="dialog" onclick={ctx.link().callback(move |_| Msg::AskSkipEpisode(show, episode))} />
 
                                 if confirming && let Some(code) = skip_code {
-                                    <Confirm icon={class::ICON_FORWARD} prompt="Skip episode" label={code} anchor={anchor.clone()} on_confirm={ctx.link().callback(move |_| Msg::SkipEpisode(show, episode))} on_cancel={ctx.link().callback(|_| Msg::CancelSkipEpisode)} />
+                                    <Confirm icon={class::ICON_FORWARD} prompt="Skip and ignore episode" label={code} anchor={anchor.clone()} on_confirm={ctx.link().callback(move |_| Msg::SkipEpisode(show, episode))} on_cancel={ctx.link().callback(|_| Msg::CancelSkipEpisode)} />
                                 }
                             }
                         </div>

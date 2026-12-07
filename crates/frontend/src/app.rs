@@ -248,6 +248,7 @@ impl Component for App {
                                 <span class={classes!(class::ICON, class::SUCCESS, class::ICON_CHECK_CIRCLE)} aria-hidden="true" />
 
                                 <span class={class::FILL}>{match undo.kind {
+                                    api::WatchedKind::Episode { .. } if undo.ignored => "Episode ignored",
                                     api::WatchedKind::Episode { .. } => "Episode marked as watched",
                                     api::WatchedKind::Movie { .. } => "Movie marked as watched",
                                 }}</span>

@@ -771,6 +771,70 @@ pub async fn watch_history_moves_and_removes(driver: &mut TestDriver, _: &mut Tr
         .await
 }
 
+/// An entry in the watch history switches between watched and ignored, and
+/// the episode counts only its real watches.
+pub async fn watch_history_switches_ignored(driver: &mut TestDriver, _: &mut Track) -> Result<()> {
+    open_show(driver).await?;
+
+    driver
+        .find_one_by("[id='S01E01'] [title='Mark watched']")
+        .await?
+        .click()
+        .await?;
+    wait_episode_reads(driver, "S01E01", "Watched once").await?;
+
+    let toggle = ".sockel-dialog .track-watch-row [title='Ignored instead of watched']";
+    let badge = ".sockel-dialog .track-watch-row .track-badge";
+
+    open_history(driver, "S01E01").await?;
+    driver
+        .find_one_by(&format!("{toggle}[aria-pressed=false]"))
+        .await?
+        .click()
+        .await?;
+    driver.wait_texts(badge, ["Ignored"]).await?;
+    wait_episode_reads(driver, "S01E01", "Ignored").await?;
+
+    driver
+        .find_one_by(&format!("{toggle}[aria-pressed=true]"))
+        .await?
+        .click()
+        .await?;
+    driver.wait_count(badge, 0).await?;
+    wait_episode_reads(driver, "S01E01", "Watched once").await?;
+
+    // A second entry, ignored, leaves the count at one.
+    driver
+        .find_one_by(".sockel-dialog [aria-label=Close]")
+        .await?
+        .click()
+        .await?;
+    driver.wait_count(".sockel-dialog", 0).await?;
+    driver
+        .find_one_by("[id='S01E01'] [title='Choose when']")
+        .await?
+        .click()
+        .await?;
+    driver
+        .find_one_by("[data-testid=context-menu] [title='Mark as ignored']")
+        .await?
+        .click()
+        .await?;
+    driver
+        .find_one_by("[data-testid=context-menu] [title=Ignore]")
+        .await?
+        .click()
+        .await?;
+    driver
+        .wait_texts(".track-toast .track-fill", ["Episode ignored"])
+        .await?;
+    open_history(driver, "S01E01").await?;
+    driver
+        .wait_count(".sockel-dialog .track-watch-row", 2)
+        .await?;
+    wait_episode_reads(driver, "S01E01", "Watched once").await
+}
+
 /// The show's tracking toggle is named for a show and its title says whether
 /// it is on, following the state as it is toggled.
 pub async fn tracking_toggle_names_the_show(driver: &mut TestDriver, _: &mut Track) -> Result<()> {

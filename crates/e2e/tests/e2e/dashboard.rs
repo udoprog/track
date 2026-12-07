@@ -15,6 +15,10 @@ async fn wait_label(driver: &TestDriver, label: &str) -> Result<()> {
         .await
 }
 
+async fn wait_toast(driver: &TestDriver, text: &str) -> Result<()> {
+    driver.wait_texts(".track-toast .track-fill", [text]).await
+}
+
 /// The watched button marks the episode in one click and moves the show along,
 /// and the toast undoes it.
 pub async fn marks_watched_in_one_click(driver: &mut TestDriver, _: &mut Track) -> Result<()> {
@@ -116,6 +120,96 @@ pub async fn marks_watched_at_a_chosen_time(driver: &mut TestDriver, _: &mut Tra
             }))
         })
         .await
+}
+
+/// The picker can mark the episode ignored instead, which moves the show along
+/// and is labelled in the history, and it starts on watched when reopened.
+pub async fn ignores_from_the_menu(driver: &mut TestDriver, track: &mut Track) -> Result<()> {
+    wait_label(driver, FIRST).await?;
+
+    let ignored = "[data-testid=context-menu] [title='Mark as ignored']";
+
+    driver
+        .find_one_by(".track-pending-item [title='Choose when']")
+        .await?
+        .click()
+        .await?;
+    driver
+        .find_one_by("[data-testid=context-menu] [title='Mark as watched'][aria-pressed=true]")
+        .await?;
+    driver.find_one_by(ignored).await?.click().await?;
+    driver
+        .find_one_by("[data-testid=context-menu] [title=Ignore]")
+        .await?
+        .click()
+        .await?;
+
+    wait_label(driver, SECOND).await?;
+    wait_toast(driver, "Episode ignored").await?;
+    ensure!(
+        track.query("SELECT episode || ':' || ignored FROM watched_episodes")? == ["1:1"],
+        "the first episode is not ignored"
+    );
+
+    driver
+        .find_one_by(".track-pending-item [title='Choose when']")
+        .await?
+        .click()
+        .await?;
+    driver
+        .find_one_by(&format!("{ignored}[aria-pressed=false]"))
+        .await?;
+    driver
+        .find_one_by("[data-testid=context-menu] [title=Cancel]")
+        .await?
+        .click()
+        .await?;
+
+    driver
+        .find_one_by(".track-tab[title='History']")
+        .await?
+        .click()
+        .await?;
+    driver
+        .wait_texts(".track-history-item .track-badge", ["S01E01", "Ignored"])
+        .await
+}
+
+/// Skipping an episode ignores it, and the toast takes both back.
+pub async fn skips_and_undoes(driver: &mut TestDriver, track: &mut Track) -> Result<()> {
+    wait_label(driver, FIRST).await?;
+
+    driver
+        .find_one_by(".track-pending-item [title='Skip episode']")
+        .await?
+        .click()
+        .await?;
+    driver
+        .find_one_by(".sockel-confirm-popover [title=Yes]")
+        .await?
+        .click()
+        .await?;
+
+    wait_label(driver, SECOND).await?;
+    wait_toast(driver, "Episode ignored").await?;
+    ensure!(
+        track.query("SELECT episode || ':' || ignored FROM watched_episodes")? == ["1:1"],
+        "the skipped episode is not ignored"
+    );
+
+    driver
+        .find_one_by(".track-toast [title=Undo]")
+        .await?
+        .click()
+        .await?;
+    wait_label(driver, FIRST).await?;
+    ensure!(
+        track
+            .query("SELECT CAST(episode AS TEXT) FROM watched_episodes")?
+            .is_empty(),
+        "the skipped episode is still ignored"
+    );
+    Ok(())
 }
 
 /// The dashboard's filters say what they filter on wide screens too.

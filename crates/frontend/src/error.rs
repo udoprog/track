@@ -101,6 +101,8 @@ pub(crate) enum Message {
     UndoingWatched,
     #[display("Moving watch entry")]
     MovingWatched,
+    #[display("Switching between watched and ignored")]
+    SwitchingIgnored,
     #[display("Skipping episode")]
     SkippingEpisode,
     #[display("Loading movies")]

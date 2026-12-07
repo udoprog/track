@@ -18,9 +18,9 @@ use crate::error::{CustomContext, Error, Message};
 use crate::router::{MediaQuery, Route, Router, ShowDetailQuery};
 use crate::ui::{
     Button, Confirm, ContextMenu, DetailHero, DetailSkeleton, EpisodeCacheModal, EpisodePicker,
-    Image, ImageGallery, ImageItem, MarkTimeMenu, MediaSettingsModal, Modal, NamesModal,
-    NumberingEditor, OutlineControl, OutlineEntry, OutlineHandle, ReleaseModal, ReleaseTarget,
-    RemoteEditor, RemoteSourceKind, SettingsTarget, SyncButton, TimePreset, Tracked,
+    IgnoreChoice, Image, ImageGallery, ImageItem, MarkTimeMenu, MediaSettingsModal, Modal,
+    NamesModal, NumberingEditor, OutlineControl, OutlineEntry, OutlineHandle, ReleaseModal,
+    ReleaseTarget, RemoteEditor, RemoteSourceKind, SettingsTarget, SyncButton, TimePreset, Tracked,
     TranslatedText, TranslationsModal, Variant,
 };
 use crate::ui::{CastModal, cast_card};
@@ -148,6 +148,7 @@ pub(crate) struct ShowDetail {
     _config_req: ws::Request,
     _orphaned_req: ws::Request,
     _move_req: ws::Request,
+    _set_ignored_req: ws::Request,
 }
 
 pub(crate) enum Msg {
@@ -179,13 +180,13 @@ pub(crate) enum LoadMsg {
 
 /// Marking episodes watched, fixing orphaned watches, and the pending (watch next) episode.
 pub(crate) enum WatchMsg {
-    MarkWatched(api::ShowId, api::EpisodeId, api::MarkTime),
+    MarkWatched(api::ShowId, api::EpisodeId, api::MarkTime, bool),
     MarkWatchedDone(Result<ws::Packet<api::MarkWatched>, ws::Error>),
     RemoveWatched(api::WatchedId, api::WatchedKind),
     RemoveWatchedDone(Result<ws::Packet<api::RemoveWatched>, ws::Error>),
     ConfirmRemoveWatch(api::WatchedId),
     CancelRemoveWatch,
-    WatchRemaining(api::SeasonNumber, api::MarkTime),
+    WatchRemaining(api::SeasonNumber, api::MarkTime, bool),
     WatchRemainingDone(Result<ws::Packet<api::MarkWatched>, ws::Error>),
     OnWatchNext(api::EpisodeId, api::MarkTime),
     AddPendingDone(Result<ws::Packet<api::AddPending>, ws::Error>),
@@ -195,6 +196,8 @@ pub(crate) enum WatchMsg {
     CancelFixWatched,
     MoveWatched(api::WatchedId, api::SeasonNumber, u32),
     MoveWatchedDone(Result<ws::Packet<api::MoveWatchedEpisode>, ws::Error>),
+    SetIgnored(api::WatchedId, bool),
+    SetIgnoredDone(Result<ws::Packet<api::SetWatchedIgnored>, ws::Error>),
 }
 
 /// Picking episodes and acting on them in bulk.
@@ -202,7 +205,7 @@ pub(crate) enum PickMsg {
     /// Pick or unpick an episode; with shift, pick the range from the last one.
     TogglePick(api::EpisodeId, bool),
     ClearPicked,
-    BulkMark(api::MarkTime),
+    BulkMark(api::MarkTime, bool),
     BulkMarkDone(Result<ws::Packet<api::MarkWatched>, ws::Error>),
     BulkSync,
     BulkSyncDone(Result<ws::Packet<api::SyncEpisode>, ws::Error>),
@@ -444,6 +447,7 @@ impl Component for ShowDetail {
             _config_req: ws::Request::default(),
             _orphaned_req: ws::Request::default(),
             _move_req: ws::Request::default(),
+            _set_ignored_req: ws::Request::default(),
         }
     }
 
@@ -1103,7 +1107,7 @@ impl ShowDetail {
         let props = ctx.props();
 
         match msg {
-            WatchMsg::MarkWatched(show, episode, mark_time) => {
+            WatchMsg::MarkWatched(show, episode, mark_time, ignored) => {
                 self.episode_menu = None;
 
                 if self.channel.is_open() {
@@ -1113,7 +1117,7 @@ impl ShowDetail {
                         .body(api::MarkWatchedRequest {
                             kind: api::WatchedKind::Episode { show, episode },
                             mark_time,
-                            ignored: false,
+                            ignored,
                         })
                         .on_packet(ctx.link().callback(WatchMsg::MarkWatchedDone))
                         .send();
@@ -1186,7 +1190,7 @@ impl ShowDetail {
                 self.confirm_remove_watch = None;
                 Ok(true)
             }
-            WatchMsg::WatchRemaining(season, mark_time) => {
+            WatchMsg::WatchRemaining(season, mark_time, ignored) => {
                 let show_id = props.show_id;
 
                 if self.channel.is_open() {
@@ -1197,7 +1201,7 @@ impl ShowDetail {
                             show_id,
                             season,
                             mark_time,
-                            ignored: false,
+                            ignored,
                         })
                         .on_packet(ctx.link().callback(WatchMsg::WatchRemainingDone))
                         .send();
@@ -1316,6 +1320,33 @@ impl ShowDetail {
                 self.load_orphaned(ctx);
                 Ok(false)
             }
+            WatchMsg::SetIgnored(id, ignored) => {
+                let show_id = props.show_id;
+
+                if self.channel.is_open() {
+                    self._set_ignored_req = self
+                        .channel
+                        .request()
+                        .body(api::SetWatchedIgnoredRequest {
+                            id,
+                            show_id,
+                            ignored,
+                        })
+                        .on_packet(ctx.link().callback(WatchMsg::SetIgnoredDone))
+                        .send();
+                }
+
+                Ok(false)
+            }
+            WatchMsg::SetIgnoredDone(result) => {
+                result
+                    .context(Message::SwitchingIgnored)?
+                    .decode()
+                    .context(Message::SwitchingIgnored)?;
+
+                self.load_history(ctx);
+                Ok(false)
+            }
         }
     }
 
@@ -1367,7 +1398,7 @@ impl ShowDetail {
                 self.clear_picked();
                 Ok(true)
             }
-            PickMsg::BulkMark(mark_time) => {
+            PickMsg::BulkMark(mark_time, ignored) => {
                 let show = props.show_id;
 
                 if self.channel.is_open() {
@@ -1378,7 +1409,7 @@ impl ShowDetail {
                             .body(api::MarkWatchedRequest {
                                 kind: api::WatchedKind::Episode { show, episode },
                                 mark_time,
-                                ignored: false,
+                                ignored,
                             })
                             .on_packet(ctx.link().callback(PickMsg::BulkMarkDone))
                             .send()
@@ -2253,8 +2284,15 @@ impl ShowDetail {
             TimePreset::when_aired(class::ICON_CALENDAR, "Aired", remaining_description);
         let watch_remaining = link.callback({
             let season = season.season;
-            move |mark_time| WatchMsg::WatchRemaining(season, mark_time)
+            move |mark_time| WatchMsg::WatchRemaining(season, mark_time, false)
         });
+        let ignore_remaining = IgnoreChoice::new(
+            "Ignore the remaining episodes as of when?",
+            link.callback({
+                let season = season.season;
+                move |mark_time| WatchMsg::WatchRemaining(season, mark_time, true)
+            }),
+        );
 
         html! {
             <div class={classes!(sockel::class::STACK, sockel::class::LOOSE)} data-testid="detail-content">
@@ -2308,7 +2346,7 @@ impl ShowDetail {
                             }
 
                             if watched_count < total {
-                                <MarkTimeMenu variant="primary" trigger_icon={class::ICON_CHECK} text="Remaining" title="Mark remaining episodes as watched" prompt="When did you watch the remaining episodes?" preset={Some(remaining_preset.clone())} on_confirm={watch_remaining} />
+                                <MarkTimeMenu variant="primary" trigger_icon={class::ICON_CHECK} text="Remaining" title="Mark remaining episodes as watched" prompt="When did you watch the remaining episodes?" preset={Some(remaining_preset.clone())} ignore={ignore_remaining} on_confirm={watch_remaining} />
                             }
                         </div>
                     </div>
@@ -2359,6 +2397,11 @@ impl ShowDetail {
             },
         );
 
+        let ignore = IgnoreChoice::new(
+            "Ignore them as of when?",
+            link.callback(|mark_time| PickMsg::BulkMark(mark_time, true)),
+        );
+
         html! {
             <div class={class::SELECTION_BAR} role="region" aria-label="Selected episodes">
                 <span class={classes!(class::SELECTION_COUNT, sockel::class::NUMERIC)}>
@@ -2366,7 +2409,7 @@ impl ShowDetail {
                 </span>
 
                 <div class={classes!(sockel::class::CLUSTER, sockel::class::TIGHT)}>
-                    <MarkTimeMenu variant="primary" icon={class::ICON_CHECK} label="Mark watched" title="Mark the selected episodes watched" prompt="When did you watch them?" preset={aired} on_confirm={link.callback(PickMsg::BulkMark)} />
+                    <MarkTimeMenu variant="primary" icon={class::ICON_CHECK} label="Mark watched" title="Mark the selected episodes watched" prompt="When did you watch them?" preset={aired} {ignore} on_confirm={link.callback(|mark_time| PickMsg::BulkMark(mark_time, false))} />
 
                     <Button icon={class::ICON_ARROW_PATH} label="Sync" title="Sync the selected episodes" onclick={link.callback(|_| PickMsg::BulkSync)} />
                     <Button icon={class::ICON_X_MARK} label="Clear" title="Clear the selection" onclick={link.callback(|_| PickMsg::ClearPicked)} />
@@ -2404,8 +2447,20 @@ impl ShowDetail {
         let on_next_episode =
             link.callback(move |mark_time| WatchMsg::OnWatchNext(episode_id, mark_time));
 
-        let on_mark_confirm =
-            link.callback(move |mark_time| WatchMsg::MarkWatched(show_id, episode_id, mark_time));
+        let on_mark_confirm = link.callback(move |mark_time| {
+            WatchMsg::MarkWatched(show_id, episode_id, mark_time, false)
+        });
+        let ignore = IgnoreChoice::new(
+            format!("Ignore {} as of when?", episode.code()),
+            link.callback(move |mark_time| {
+                WatchMsg::MarkWatched(show_id, episode_id, mark_time, true)
+            }),
+        );
+
+        // Ignored entries don't count as having watched it.
+        let mut watches = watched.iter().filter(|w| !w.watched.ignored);
+        let first_watch = watches.next();
+        let rewatches = watches.count();
 
         let preset = episode
             .aired
@@ -2432,7 +2487,7 @@ impl ShowDetail {
 
                         <div class={classes!(sockel::class::PUSH_END, sockel::class::CLUSTER, sockel::class::NOWRAP, sockel::class::LOOSE)}>
                             <div class={class::INPUT_GROUP}>
-                                <MarkTimeMenu quick=true variant="primary" icon={class::ICON_CHECK} title="Mark watched" prompt={format!("When did you watch {}?", episode.code())} preset={preset.clone()} on_confirm={on_mark_confirm} />
+                                <MarkTimeMenu quick=true variant="primary" icon={class::ICON_CHECK} title="Mark watched" prompt={format!("When did you watch {}?", episode.code())} preset={preset.clone()} {ignore} on_confirm={on_mark_confirm} />
                             </div>
 
                             <div class={class::INPUT_GROUP}>
@@ -2485,9 +2540,13 @@ impl ShowDetail {
                             <span class={class::ITEM_INLINE} title="Next episode">
                                 <span class={classes!(class::ICON, class::PRIMARY, class::ICON_EXCLAMATION_CIRCLE)} aria-hidden="true" />
                             </span>
-                        } else if !watched.is_empty() {
+                        } else if first_watch.is_some() {
                             <span class={class::ITEM_INLINE} title="Watched">
                                 <span class={classes!(class::ICON, class::PRIMARY, class::ICON_CHECK_CIRCLE)} aria-hidden="true" />
+                            </span>
+                        } else if !watched.is_empty() {
+                            <span class={class::ITEM_INLINE} title="Ignored">
+                                <span class={classes!(class::ICON, class::SECONDARY, class::ICON_NO_SYMBOL)} aria-hidden="true" />
                             </span>
                         } else {
                             <span class={class::ITEM_INLINE} title="Never watched">
@@ -2500,17 +2559,23 @@ impl ShowDetail {
                                 <span>{"Episode scheduled for"}</span>
                                 {ts.human_date_time(self.time.clone()).lower().view()}
                             } else {
-                                {match watched {
-                                    [] => html!(<span class={class::SPECIAL}>{"Never watched"}</span>),
-                                    [w] => html! {
+                                {match (first_watch, watched) {
+                                    (None, []) => html!(<span class={class::SPECIAL}>{"Never watched"}</span>),
+                                    (None, [w, ..]) => html! {
+                                        <>
+                                            <span>{"Ignored"}</span>
+                                            {w.watched.timestamp.human_date_time(self.time.clone()).lower().view()}
+                                        </>
+                                    },
+                                    (Some(w), _) if rewatches == 0 => html! {
                                         <>
                                             <span>{"Watched once"}</span>
                                             {w.watched.timestamp.human_date_time(self.time.clone()).lower().view()}
                                         </>
                                     },
-                                    [w, ..] => html! {
+                                    (Some(w), _) => html! {
                                         <>
-                                            {format!("Watched {} times, first", watched.len())}
+                                            {format!("Watched {} times, first", rewatches.saturating_add(1))}
                                             {w.watched.timestamp.human_date_time(self.time.clone()).view()}
                                         </>
                                     }
@@ -2546,14 +2611,24 @@ impl ShowDetail {
                             <div key="history" class={class::WATCH_HISTORY}>
                                 { for watched.iter().map(|w| {
                                     let wid = w.watched.id;
+                                    let ignored = w.watched.ignored;
                                     let kind = api::WatchedKind::Episode { show: show_id, episode: episode_id };
 
                                     html! {
                                         <div class={class::WATCH_ROW}>
                                             <span class={classes!(class::WATCH_WHEN, sockel::class::NUMERIC)}>{w.watched.timestamp.human_date_time(self.time.clone()).view()}</span>
-                                            <span class={class::WATCH_AGE}>{w.watched.timestamp.relative_to(self.time.now())}</span>
+                                            <span class={class::WATCH_AGE}>
+                                                {w.watched.timestamp.relative_to(self.time.now())}
+
+                                                if ignored {
+                                                    {" "}
+                                                    <span class={class::BADGE}>{"Ignored"}</span>
+                                                }
+                                            </span>
 
                                             <div class={classes!(class::START_ON_MOBILE, sockel::class::CLUSTER, sockel::class::NOWRAP, sockel::class::TIGHT, sockel::class::END)} ref={w.context_anchor.clone()}>
+                                                <Button icon={class::ICON_NO_SYMBOL} label="Ignore" title="Ignored instead of watched" variant={if ignored { Variant::Primary } else { Variant::Secondary }} pressed={Some(ignored)} onclick={link.callback(move |_| WatchMsg::SetIgnored(wid, !ignored))} />
+
                                                 <Button icon={class::ICON_ARROW_UTURN_RIGHT} label="Move" title="Move to another episode" onclick={link.callback(move |_| WatchMsg::FixWatched(wid))} />
 
                                                 <Button icon={class::ICON_TRASH} label="Remove" title="Remove" expanded={Some(self.confirm_remove_watch == Some(wid))} haspopup="dialog" onclick={link.callback(move |_| WatchMsg::ConfirmRemoveWatch(wid))} />
@@ -2611,6 +2686,10 @@ impl ShowDetail {
                                 <div class={classes!(sockel::class::CLUSTER, sockel::class::NOWRAP, sockel::class::LOOSE)}>
                                     <span class={class::TEXT_MUTED}>{w.watched.code()}</span>
                                     <span>{w.watched.timestamp.human_date_time(self.time.clone())}</span>
+
+                                    if w.watched.ignored {
+                                        <span class={class::BADGE}>{"Ignored"}</span>
+                                    }
                                 </div>
 
                                 <div ref={w.context_anchor.clone()} class={class::INPUT_GROUP}>

@@ -24,7 +24,10 @@ On a phone, each item appears as a wide card with the show's banner:
 
 ![What's Next on a phone](images/whats-next-phone.webp)
 
-After you mark something watched, a brief notice with
+To pass over an episode you don't plan to watch, open the same menu and choose
+![Ignored](icon:no-symbol) **Ignored** instead of **Watched**.
+
+After you mark something watched or ignored, a brief notice with
 ![Undo](button:arrow-uturn-left) lets you take it back.
 
 ## Pending
@@ -35,8 +38,8 @@ next one.
 
 - ![Move pending](icon:bookmark) **Move pending** changes the date an item is
   queued for, letting you push it down the list or bring it back up.
-- ![Skip episode](icon:forward) **Skip episode** moves pending to the next
-  episode without marking the current one watched.
+- ![Skip episode](icon:forward) **Skip episode** marks the episode
+  ignored and moves pending to the next one.
 
 On a show's page, each season has a ![Mark remaining episodes as
 watched](icon:check) button to mark all remaining episodes watched at once.
@@ -45,6 +48,22 @@ using their ![Not next episode](icon:bookmark) bookmark button.
 
 Every recorded watch is saved in the episode's **Watch history** (under its
 actions menu), where you can move a watch to another episode or remove it.
+
+## Ignoring episodes
+
+An ignored episode is never picked as the next one automatically, and it
+counts as seen in the season's progress. Use it for specials or episodes you
+don't want to watch. You can still choose an ignored episode as your next
+episode by hand.
+
+Wherever you choose when you watched an episode, you can choose
+![Ignored](icon:no-symbol) **Ignored** instead: on What's Next, on an episode,
+for a season's remaining episodes, and for the episodes you have selected.
+Ignoring an episode that isn't the pending one leaves What's Next as it is.
+
+Ignored episodes are kept in the **Watch history** like watches. Press
+![Ignore](icon:no-symbol) **Ignore** there to switch an entry between watched
+and ignored.
 
 ## Upcoming and Schedule
 
@@ -60,7 +79,8 @@ on two Wednesdays](images/schedule.webp)
 ## History
 
 ![History](icon:clock) **History** lists everything you have watched, newest
-first, grouped under the day you watched it, including rewatches. Consecutive
+first, grouped under the day you watched it, including rewatches. Ignored
+episodes are listed too, and labelled **Ignored**. Consecutive
 episodes of the same show are grouped into a single row; press its
 ![Show episodes](icon:chevron-down) **episodes** button to expand them. Use
 the filter box to search by show or movie title.

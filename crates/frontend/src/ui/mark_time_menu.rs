@@ -74,6 +74,23 @@ impl TimePreset {
     }
 }
 
+/// Offers marking as ignored instead of watched, at the chosen time.
+#[derive(Clone, PartialEq)]
+pub(crate) struct IgnoreChoice {
+    prompt: AttrValue,
+    on_confirm: Callback<api::MarkTime>,
+}
+
+impl IgnoreChoice {
+    /// `prompt` replaces the popover's heading while "Ignored" is chosen.
+    pub(crate) fn new(prompt: impl Into<AttrValue>, on_confirm: Callback<api::MarkTime>) -> Self {
+        Self {
+            prompt: prompt.into(),
+            on_confirm,
+        }
+    }
+}
+
 #[derive(Properties, PartialEq)]
 pub(crate) struct Props {
     #[prop_or_default]
@@ -101,6 +118,9 @@ pub(crate) struct Props {
     #[prop_or_default]
     pub(crate) text: Option<AttrValue>,
     pub(crate) on_confirm: Callback<api::MarkTime>,
+    /// Adds a choice between watched and ignored.
+    #[prop_or_default]
+    pub(crate) ignore: Option<IgnoreChoice>,
 }
 
 pub(crate) enum Msg {
@@ -110,6 +130,7 @@ pub(crate) enum Msg {
     ConfirmNow,
     SetTime(TimeInfo),
     SelectPreset(Preset),
+    SetIgnored(bool),
     SetDate(String),
     SetClock(String),
 }
@@ -130,6 +151,8 @@ pub(crate) struct MarkTimeMenu {
     /// The chosen preset. Drives which `MarkTime` variant is emitted on
     /// confirm.
     preset: Preset,
+    /// Whether "Ignored" is chosen over "Watched".
+    ignored: bool,
     /// The trigger button, anchored to by the popover.
     anchor: NodeRef,
 }
@@ -179,6 +202,7 @@ impl Component for MarkTimeMenu {
             hour: 0,
             minute: 0,
             preset: Preset::Now,
+            ignored: false,
             anchor: NodeRef::default(),
         };
 
@@ -195,6 +219,7 @@ impl Component for MarkTimeMenu {
             Msg::Open => {
                 self.load_from(self.time.now());
                 self.preset = Preset::Now;
+                self.ignored = false;
                 self.context_open = true;
                 true
             }
@@ -225,7 +250,16 @@ impl Component for MarkTimeMenu {
                 };
 
                 self.context_open = false;
-                ctx.props().on_confirm.emit(mark);
+
+                match self.ignore_choice(ctx) {
+                    Some(ignore) => ignore.on_confirm.emit(mark),
+                    None => ctx.props().on_confirm.emit(mark),
+                }
+
+                true
+            }
+            Msg::SetIgnored(ignored) => {
+                self.ignored = ignored;
                 true
             }
             Msg::SelectPreset(preset) => {
@@ -269,6 +303,24 @@ impl Component for MarkTimeMenu {
         let link = ctx.link();
         let props = ctx.props();
 
+        let (icon, prompt, confirm, confirm_icon) = match self.ignore_choice(ctx) {
+            Some(ignore) => (
+                props
+                    .icon
+                    .is_some()
+                    .then_some(AttrValue::Static(class::ICON_NO_SYMBOL)),
+                &ignore.prompt,
+                "Ignore",
+                class::ICON_NO_SYMBOL,
+            ),
+            None => (
+                props.icon.clone(),
+                &props.prompt,
+                "Confirm",
+                class::ICON_CHECK,
+            ),
+        };
+
         html! {
             <>
                 if props.quick {
@@ -280,8 +332,12 @@ impl Component for MarkTimeMenu {
                 }
 
                 if self.context_open {
-                    <ContextMenu icon={props.icon.clone()} prompt={props.prompt.clone()} anchor={self.anchor.clone()} on_close={link.callback(|_| Msg::Close)}>
+                    <ContextMenu {icon} prompt={prompt.clone()} anchor={self.anchor.clone()} on_close={link.callback(|_| Msg::Close)}>
                         <div class={classes!(class::MARK_TIME, sockel::class::STACK, sockel::class::LOOSE)}>
+                            if props.ignore.is_some() {
+                                {self.view_outcome(ctx)}
+                            }
+
                             {self.view_presets(ctx)}
 
                             if self.preset == Preset::Custom {
@@ -295,7 +351,7 @@ impl Component for MarkTimeMenu {
                             <div class={class::MARK_TIME_ACTIONS}>
                                 <Button icon={class::ICON_X_MARK} label="Cancel" title="Cancel" onclick={link.callback(|_| Msg::Close)} />
 
-                                <Button icon={class::ICON_CHECK} label="Confirm" title="Confirm" variant={Variant::Primary} onclick={link.callback(|_| Msg::Confirm)} />
+                                <Button icon={confirm_icon} label={confirm} title={confirm} variant={Variant::Primary} onclick={link.callback(|_| Msg::Confirm)} />
                             </div>
                         </div>
                     </ContextMenu>
@@ -306,6 +362,25 @@ impl Component for MarkTimeMenu {
 }
 
 impl MarkTimeMenu {
+    /// The caller's [`IgnoreChoice`] while "Ignored" is chosen.
+    fn ignore_choice<'a>(&self, ctx: &'a Context<Self>) -> Option<&'a IgnoreChoice> {
+        ctx.props().ignore.as_ref().filter(|_| self.ignored)
+    }
+
+    fn view_outcome(&self, ctx: &Context<Self>) -> Html {
+        let link = ctx.link();
+
+        let chip = |on: bool| classes!(class::CHIP, on.then_some(class::SELECTED));
+
+        html! {
+            <div class={classes!(class::CHIPS, sockel::class::CLUSTER)} role="group" aria-label="Mark as">
+                <Button icon={class::ICON_CHECK} label="Watched" title="Mark as watched" class={chip(!self.ignored)} pressed={Some(!self.ignored)} onclick={link.callback(|_| Msg::SetIgnored(false))} />
+
+                <Button icon={class::ICON_NO_SYMBOL} label="Ignored" title="Mark as ignored" class={chip(self.ignored)} pressed={Some(self.ignored)} onclick={link.callback(|_| Msg::SetIgnored(true))} />
+            </div>
+        }
+    }
+
     /// The custom date and time, as the browser's own fields.
     fn view_fields(&self, ctx: &Context<Self>) -> Html {
         let link = ctx.link();

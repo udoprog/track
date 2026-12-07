@@ -95,6 +95,7 @@ pub(super) struct UndoWatched {
     pub(super) id: api::WatchedId,
     pub(super) kind: api::WatchedKind,
     pub(super) pending_before: api::PendingBefore,
+    pub(super) ignored: bool,
 }
 
 /// Context handed to descendant components so they can set the page background.
@@ -152,6 +153,7 @@ impl Background {
             id: response.watched.id,
             kind: response.watched.kind,
             pending_before: response.pending_before,
+            ignored: response.watched.ignored,
         });
     }
 }
