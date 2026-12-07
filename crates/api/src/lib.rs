@@ -1724,6 +1724,7 @@ pub struct WatchedEpisode {
     pub season: SeasonNumber,
     pub number: u32,
     pub episode_id: EpisodeId,
+    pub ignored: bool,
 }
 
 #[derive(Debug, Clone, Encode, Decode)]
@@ -1832,6 +1833,9 @@ pub struct Watched {
     pub id: WatchedId,
     pub timestamp: Timestamp,
     pub kind: WatchedKind,
+    /// Whether the episode was ignored rather than watched; never set for a
+    /// movie.
+    pub ignored: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Encode, Decode)]
@@ -2405,7 +2409,8 @@ pub struct ListHistoryResponse {
 }
 
 /// Watches of one show or movie that follow each other in the history: a run
-/// of episodes of one show watched close together, or a single watch.
+/// of episodes of one show all watched or all ignored close together, or a
+/// single watch.
 #[derive(Debug, Clone, Encode, Decode)]
 pub struct HistoryGroup {
     pub media: HistoryMedia,
@@ -2427,6 +2432,7 @@ pub struct HistoryWatch {
     pub timestamp: Timestamp,
     /// The episode watched; `None` for a movie.
     pub episode: Option<HistoryEpisode>,
+    pub ignored: bool,
 }
 
 #[derive(Debug, Clone, Encode, Decode)]
@@ -2667,6 +2673,8 @@ pub enum MarkTime {
 pub struct MarkWatchedRequest {
     pub kind: WatchedKind,
     pub mark_time: MarkTime,
+    /// Mark the episode ignored instead of watched; refused for a movie.
+    pub ignored: bool,
 }
 
 #[derive(Debug, Encode, Decode)]
@@ -2726,6 +2734,8 @@ pub struct MarkWatchedRemainingRequest {
     pub show_id: ShowId,
     pub season: SeasonNumber,
     pub mark_time: MarkTime,
+    /// Mark the episodes ignored instead of watched.
+    pub ignored: bool,
 }
 
 #[derive(Debug, Encode, Decode)]
@@ -2761,6 +2771,7 @@ pub struct OrphanedWatched {
     pub show_id: ShowId,
     pub season: SeasonNumber,
     pub episode: u32,
+    pub ignored: bool,
 }
 
 impl OrphanedWatched {
@@ -2779,6 +2790,15 @@ pub struct MoveWatchedEpisodeRequest {
     pub show_id: ShowId,
     pub season: SeasonNumber,
     pub episode: u32,
+}
+
+/// Switch an existing episode entry between watched and ignored, keeping its
+/// time and what is pending.
+#[derive(Debug, Encode, Decode)]
+pub struct SetWatchedIgnoredRequest {
+    pub id: WatchedId,
+    pub show_id: ShowId,
+    pub ignored: bool,
 }
 
 #[derive(Debug, Encode, Decode)]
@@ -3249,6 +3269,7 @@ pub struct RemovePendingRequest {
     pub kind: PendingKind,
 }
 
+/// Mark an episode ignored now.
 #[derive(Debug, Encode, Decode)]
 pub struct SkipEpisodeRequest {
     pub show: ShowId,
@@ -3617,6 +3638,12 @@ api::define! {
         type Response<'de> = Empty;
     }
 
+    pub type SetWatchedIgnored;
+    impl Endpoint for SetWatchedIgnored {
+        impl Request for SetWatchedIgnoredRequest;
+        type Response<'de> = Empty;
+    }
+
     pub type ListOrphanedWatched;
     impl Endpoint for ListOrphanedWatched {
         impl Request for ListOrphanedWatchedRequest;
@@ -3884,7 +3911,7 @@ api::define! {
     pub type SkipEpisode;
     impl Endpoint for SkipEpisode {
         impl Request for SkipEpisodeRequest;
-        type Response<'de> = Empty;
+        type Response<'de> = MarkWatchedResponse;
     }
 
     pub type SelectImage;

@@ -264,22 +264,36 @@ impl WsHandler {
             .await;
     }
 
-    /// Mark a watch, advance pending past it and tell the user's other sockets.
+    /// Mark a watch, or ignore an episode, advance pending past it and tell the
+    /// user's other sockets.
     async fn mark_watched(
         &self,
         channel: musli_web::api::ChannelId,
         kind: api::WatchedKind,
         mark_time: api::MarkTime,
+        ignored: bool,
         now: api::Timestamp,
     ) -> Result<api::MarkWatchedResponse> {
         let pending_before = self.db.pending_before(self.user.id, kind).await?;
 
         let watched = self
             .db
-            .mark_watched(self.user.id, api::WatchedId::random(), kind, mark_time, now)
+            .mark_watched(
+                self.user.id,
+                api::WatchedId::random(),
+                kind,
+                mark_time,
+                ignored,
+                now,
+            )
             .await?;
 
         match kind {
+            api::WatchedKind::Episode { show, episode } if ignored => {
+                self.pending
+                    .on_episodes_ignored(self.user.id, show, vec![episode], now)
+                    .await?;
+            }
             api::WatchedKind::Episode { show, episode } => {
                 self.pending
                     .on_episode_watched_from(self.user.id, show, episode, now)
@@ -403,6 +417,7 @@ impl WsHandler {
                 self.list_episodes_watched(incoming, outgoing).await?
             }
             api::Request::ListWatched => self.list_watched(incoming, outgoing).await?,
+            api::Request::SetWatchedIgnored => self.set_watched_ignored(incoming, outgoing).await?,
             api::Request::MoveWatchedEpisode => {
                 self.move_watched_episode(incoming, outgoing).await?
             }

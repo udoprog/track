@@ -385,7 +385,11 @@ impl WatchNext {
                     self._mark_req = self
                         .channel
                         .request()
-                        .body(api::MarkWatchedRequest { kind, mark_time })
+                        .body(api::MarkWatchedRequest {
+                            kind,
+                            mark_time,
+                            ignored: false,
+                        })
                         .on_packet(ctx.link().callback(Msg::MarkWatchedDone))
                         .send();
                 }

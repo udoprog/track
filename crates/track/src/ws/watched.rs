@@ -19,6 +19,7 @@ impl WsHandler {
                 incoming.channel(),
                 req.kind,
                 req.mark_time,
+                req.ignored,
                 api::Timestamp::now(),
             )
             .await?;
@@ -49,7 +50,7 @@ impl WsHandler {
                 };
 
                 Some(
-                    self.mark_watched(incoming.channel(), kind, req.mark_time, now)
+                    self.mark_watched(incoming.channel(), kind, req.mark_time, false, now)
                         .await?,
                 )
             }
@@ -71,12 +72,23 @@ impl WsHandler {
 
         let now = api::Timestamp::now();
 
-        let last = self
+        let marked = self
             .db
-            .mark_watched_remaining(self.user.id, req.show_id, req.season, req.mark_time, now)
+            .mark_watched_remaining(
+                self.user.id,
+                req.show_id,
+                req.season,
+                req.mark_time,
+                req.ignored,
+                now,
+            )
             .await?;
 
-        if let Some(last) = last {
+        if req.ignored {
+            self.pending
+                .on_episodes_ignored(self.user.id, req.show_id, marked, now)
+                .await?;
+        } else if let Some(&last) = marked.last() {
             self.pending
                 .on_episode_watched_from(self.user.id, req.show_id, last, now)
                 .await?;
@@ -246,6 +258,35 @@ impl WsHandler {
                 },
             },
             "ws move watched episode changed",
+        );
+
+        outgoing.write(api::Empty);
+        Ok(())
+    }
+
+    pub(super) async fn set_watched_ignored(
+        &self,
+        incoming: &mut ws::Incoming<'_>,
+        outgoing: &mut ws::Outgoing<'_>,
+    ) -> Result<()> {
+        let req = incoming
+            .read::<api::SetWatchedIgnoredRequest>()
+            .context("Expected a request payload")?;
+
+        self.db
+            .set_watched_ignored(self.user.id, req.id, req.ignored)
+            .await?;
+
+        self.broadcast.emit_to(
+            self.user.id,
+            incoming.channel(),
+            api::AppEventKind::WatchedChanged {
+                event: api::WatchedEvent::Episode {
+                    show: req.show_id,
+                    episode: api::EpisodeId::new(0),
+                },
+            },
+            "ws set watched ignored changed",
         );
 
         outgoing.write(api::Empty);
@@ -429,18 +470,22 @@ impl WsHandler {
             .read::<api::SkipEpisodeRequest>()
             .context("Expected a request payload")?;
 
-        self.db
-            .skip_pending_episode(self.user.id, req.show, req.episode, api::Timestamp::now())
+        let kind = api::WatchedKind::Episode {
+            show: req.show,
+            episode: req.episode,
+        };
+
+        let response = self
+            .mark_watched(
+                incoming.channel(),
+                kind,
+                api::MarkTime::Now,
+                true,
+                api::Timestamp::now(),
+            )
             .await?;
 
-        self.broadcast.emit_to(
-            self.user.id,
-            incoming.channel(),
-            api::AppEventKind::PendingChanged,
-            "ws skip episode",
-        );
-
-        outgoing.write(api::Empty);
+        outgoing.write(response);
         Ok(())
     }
 

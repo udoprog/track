@@ -32,4 +32,16 @@ impl PendingSystem {
             .fill_pending_for_show_from(user, show_id, episode_id, now)
             .await
     }
+
+    pub(crate) async fn on_episodes_ignored(
+        &self,
+        user: api::UserId,
+        show_id: api::ShowId,
+        episodes: Vec<api::EpisodeId>,
+        now: api::Timestamp,
+    ) -> Result<()> {
+        self.db
+            .advance_pending_past_ignored(user, show_id, episodes, now)
+            .await
+    }
 }

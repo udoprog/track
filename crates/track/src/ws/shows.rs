@@ -804,6 +804,7 @@ mod tests {
                 episode,
             },
             api::MarkTime::Now,
+            false,
             now,
         )
         .await?;

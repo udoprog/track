@@ -157,6 +157,7 @@ struct HistoryRow {
     movie_id: Option<MovieId>,
     season: Option<SeasonNumber>,
     episode: Option<u32>,
+    ignored: bool,
 }
 
 /// A single person's best-ranked profile image (single-person lookup).
@@ -340,6 +341,7 @@ struct WatchedRow {
     episode_id: Option<EpisodeId>,
     movie_id: Option<MovieId>,
     show_id: Option<ShowId>,
+    ignored: bool,
 }
 
 #[derive(Row)]
@@ -349,6 +351,7 @@ struct WatchedEpisodeRow {
     season: SeasonNumber,
     number: u32,
     episode_id: EpisodeId,
+    ignored: bool,
 }
 
 #[derive(Row)]
@@ -358,6 +361,7 @@ struct OrphanedWatchedRow {
     show_id: ShowId,
     season: SeasonNumber,
     episode: u32,
+    ignored: bool,
 }
 
 #[derive(Row)]
@@ -521,7 +525,7 @@ pub(crate) struct ExportSnapshot {
     pub show_remotes: Vec<ExportRemote<ShowId>>,
     pub movie_remotes: Vec<ExportRemote<MovieId>>,
     pub user_data: ExportUserData,
-    pub watched_episodes: Vec<(WatchedId, String, Timestamp, ShowId, SeasonNumber, u32)>,
+    pub watched_episodes: Vec<(WatchedId, String, Timestamp, ShowId, api::Code, bool)>,
     pub watched_movies: Vec<(WatchedId, String, Timestamp, MovieId)>,
 }
 
@@ -550,6 +554,7 @@ struct AllWatchedEpisodeRow {
     show_id: Option<ShowId>,
     season: SeasonNumber,
     episode: u32,
+    ignored: bool,
 }
 
 /// A watched-movie row for backup export (`list_all_watched_movies`). The
@@ -937,23 +942,23 @@ pub(crate) struct InnerRead {
     person_credit_count: TypedStatement<(PersonId,), u32>,
     // The watch history, newest first, in groups numbered from 1: a watch
     // joins the group of the one before it when both are episodes of the same
-    // show at most ?5 ms apart. ?1 user, ?2 include episodes, ?3 include
+    // show at most ?5 ms apart, both watched or both ignored. ?1 user, ?2 include episodes, ?3 include
     // movies, ?4 the title filter; groups ?6 < grp <= ?7 are returned.
     #[sql = "WITH w AS ("]
-    #[sql = "  SELECT id, timestamp, show_id, NULL AS movie_id, season, episode FROM watched_episodes WHERE user_id = ?1 AND ?2 AND show_id IS NOT NULL"]
+    #[sql = "  SELECT id, timestamp, show_id, NULL AS movie_id, season, episode, ignored FROM watched_episodes WHERE user_id = ?1 AND ?2 AND show_id IS NOT NULL"]
     #[sql = "  UNION ALL"]
-    #[sql = "  SELECT id, timestamp, NULL, movie_id, NULL, NULL FROM watched_movies WHERE user_id = ?1 AND ?3 AND movie_id IS NOT NULL),"]
+    #[sql = "  SELECT id, timestamp, NULL, movie_id, NULL, NULL, 0 FROM watched_movies WHERE user_id = ?1 AND ?3 AND movie_id IS NOT NULL),"]
     #[sql = "f AS ("]
     #[sql = "  SELECT * FROM w WHERE ?4 = ''"]
     #[sql = "    OR EXISTS (SELECT 1 FROM show_strings t WHERE t.show_id = w.show_id AND t.kind = 1 AND instr(lower(t.text), lower(?4)) > 0)"]
     #[sql = "    OR EXISTS (SELECT 1 FROM movie_strings t WHERE t.movie_id = w.movie_id AND t.kind = 1 AND instr(lower(t.text), lower(?4)) > 0)),"]
     #[sql = "o AS ("]
-    #[sql = "  SELECT *, LAG(show_id) OVER win AS prev_show, LAG(timestamp) OVER win AS prev_timestamp FROM f"]
+    #[sql = "  SELECT *, LAG(show_id) OVER win AS prev_show, LAG(timestamp) OVER win AS prev_timestamp, LAG(ignored) OVER win AS prev_ignored FROM f"]
     #[sql = "  WINDOW win AS (ORDER BY timestamp DESC, movie_id IS NULL, id DESC)),"]
     #[sql = "g AS ("]
-    #[sql = "  SELECT *, SUM(CASE WHEN show_id = prev_show AND prev_timestamp - timestamp <= ?5 THEN 0 ELSE 1 END)"]
+    #[sql = "  SELECT *, SUM(CASE WHEN show_id = prev_show AND ignored = prev_ignored AND prev_timestamp - timestamp <= ?5 THEN 0 ELSE 1 END)"]
     #[sql = "    OVER (ORDER BY timestamp DESC, movie_id IS NULL, id DESC ROWS UNBOUNDED PRECEDING) AS grp FROM o)"]
-    #[sql = "SELECT grp, id, timestamp, show_id, movie_id, season, episode FROM g"]
+    #[sql = "SELECT grp, id, timestamp, show_id, movie_id, season, episode, ignored FROM g"]
     #[sql = "WHERE grp > ?6 AND grp <= ?7"]
     #[sql = "ORDER BY timestamp DESC, movie_id IS NULL, id DESC"]
     list_history: TypedStatement<(UserId, bool, bool, String, i64, i64, i64), HistoryRow>,
@@ -1048,7 +1053,7 @@ pub(crate) struct InnerRead {
     #[sql = "JOIN episodes e ON e.id = es.episode_id"]
     #[sql = "WHERE e.show_id = ? AND e.season = ? ORDER BY es.episode_id"]
     list_season_episode_strings: TypedStatement<(ShowId, SeasonNumber), AllEpisodeStringRow>,
-    #[sql = "SELECT we.id, we.timestamp, we.season, we.episode, e.id AS episode_id"]
+    #[sql = "SELECT we.id, we.timestamp, we.season, we.episode, e.id AS episode_id, we.ignored"]
     #[sql = "FROM watched_episodes we"]
     #[sql = "JOIN episodes e ON e.show_id = we.show_id AND e.season = we.season AND e.episode = we.episode"]
     #[sql = "WHERE we.user_id = ? AND we.show_id = ?"]
@@ -1063,21 +1068,23 @@ pub(crate) struct InnerRead {
     #[sql = "SELECT movie_id, MAX(timestamp) AS last_watched FROM watched_movies"]
     #[sql = "WHERE user_id = ? AND movie_id IS NOT NULL GROUP BY movie_id"]
     last_watched_movies: TypedStatement<(UserId,), LastWatchedMovieRow>,
-    #[sql = "SELECT show_id, MAX(timestamp) AS last_watched FROM watched_episodes WHERE user_id = ? GROUP BY show_id"]
+    #[sql = "SELECT show_id, MAX(timestamp) AS last_watched FROM watched_episodes WHERE user_id = ? AND NOT ignored GROUP BY show_id"]
     last_watched_shows: TypedStatement<(UserId,), LastWatchedShowRow>,
     #[sql = "SELECT e.show_id AS show_id, COUNT(*) AS unwatched FROM episodes e WHERE e.season != 0 AND e.aired IS NOT NULL AND e.aired <= CAST(strftime('%s', 'now') AS INTEGER) * 1000 AND NOT EXISTS (SELECT 1 FROM watched_episodes w WHERE w.user_id = ?1 AND w.show_id = e.show_id AND w.season = e.season AND w.episode = e.episode) GROUP BY e.show_id"]
     unwatched_shows: TypedStatement<(UserId,), UnwatchedShowRow>,
     // The next episode in watch order per show and scope (specials or regular
     // seasons): the first aired episode after the most recent watch in that
-    // scope, or the first aired one with no watch. ?2 limits it to one show.
+    // scope, or the first aired one with no watch. Ignored entries are not
+    // watches, and ignored episodes are passed over. ?2 limits it to one show.
     // Filtering `rn = 1` in its own CTE rather than in the join lets SQLite
-    // index `last` instead of scanning every watch per episode.
+    // index `last` instead of scanning every watch per episode; so does sorting
+    // ignored entries last in `ranked` rather than filtering them out there.
     #[sql = "WITH ranked AS ("]
-    #[sql = "    SELECT show_id, season = 0 AS special, season, episode,"]
-    #[sql = "        ROW_NUMBER() OVER (PARTITION BY show_id, season = 0 ORDER BY timestamp DESC, id DESC) AS rn"]
+    #[sql = "    SELECT show_id, season = 0 AS special, season, episode, ignored,"]
+    #[sql = "        ROW_NUMBER() OVER (PARTITION BY show_id, season = 0 ORDER BY ignored, timestamp DESC, id DESC) AS rn"]
     #[sql = "    FROM watched_episodes WHERE user_id = ?1 AND show_id IS NOT NULL AND (?2 IS NULL OR show_id = ?2)"]
     #[sql = "), last AS ("]
-    #[sql = "    SELECT show_id, special, season, episode FROM ranked WHERE rn = 1"]
+    #[sql = "    SELECT show_id, special, season, episode FROM ranked WHERE rn = 1 AND NOT ignored"]
     #[sql = "), next AS ("]
     #[sql = "    SELECT e.show_id, e.season = 0 AS special, e.id AS episode_id,"]
     #[sql = "        ROW_NUMBER() OVER (PARTITION BY e.show_id, e.season = 0 ORDER BY e.season, e.episode) AS rn"]
@@ -1085,6 +1092,10 @@ pub(crate) struct InnerRead {
     #[sql = "    LEFT JOIN last l ON l.show_id = e.show_id AND l.special = (e.season = 0)"]
     #[sql = "    WHERE (?2 IS NULL OR e.show_id = ?2) AND e.aired IS NOT NULL AND e.aired <= ?3"]
     #[sql = "        AND (l.show_id IS NULL OR (e.season, e.episode) > (l.season, l.episode))"]
+    #[sql = "        AND NOT EXISTS ("]
+    #[sql = "            SELECT 1 FROM watched_episodes we"]
+    #[sql = "            WHERE we.user_id = ?1 AND we.show_id = e.show_id AND we.season = e.season AND we.episode = e.episode AND we.ignored"]
+    #[sql = "        )"]
     #[sql = ")"]
     #[sql = "SELECT show_id, special, episode_id FROM next WHERE rn = 1"]
     next_episodes: TypedStatement<(UserId, Option<ShowId>, Timestamp), WatchOrderNextRow>,
@@ -1115,16 +1126,16 @@ pub(crate) struct InnerRead {
     movie_released_by_id: TypedStatement<(MovieId,), Option<Timestamp>>,
 
     // watched
-    #[sql = "SELECT we.id, we.timestamp, e.id AS episode_id, NULL AS movie_id, e.show_id"]
+    #[sql = "SELECT we.id, we.timestamp, e.id AS episode_id, NULL AS movie_id, e.show_id, we.ignored"]
     #[sql = "FROM watched_episodes we"]
     #[sql = "JOIN episodes e ON e.show_id = we.show_id AND e.season = we.season AND e.episode = we.episode"]
     #[sql = "WHERE we.user_id = ? AND e.id = ?"]
     #[sql = "ORDER BY we.timestamp DESC"]
     list_watched_by_episode: TypedStatement<(UserId, EpisodeId), WatchedRow>,
-    #[sql = "SELECT id, timestamp, NULL AS episode_id, movie_id, NULL AS show_id"]
+    #[sql = "SELECT id, timestamp, NULL AS episode_id, movie_id, NULL AS show_id, 0 AS ignored"]
     #[sql = "FROM watched_movies WHERE user_id = ? AND movie_id = ? ORDER BY timestamp DESC"]
     list_watched_by_movie: TypedStatement<(UserId, MovieId), WatchedRow>,
-    #[sql = "SELECT we.id, we.timestamp, we.show_id, we.season, we.episode"]
+    #[sql = "SELECT we.id, we.timestamp, we.show_id, we.season, we.episode, we.ignored"]
     #[sql = "FROM watched_episodes we"]
     #[sql = "LEFT JOIN episodes e"]
     #[sql = "    ON e.show_id = we.show_id AND e.season = we.season AND e.episode = we.episode"]
@@ -1141,6 +1152,7 @@ pub(crate) struct InnerRead {
     #[sql = "        AND we.season = episodes.season"]
     #[sql = "        AND we.episode = episodes.episode"]
     #[sql = "    )"]
+    #[sql = "ORDER BY episode"]
     select_unwatched_by_show_season:
         TypedStatement<(UserId, ShowId, SeasonNumber), UnwatchedEpisodeRow>,
 
@@ -1223,13 +1235,24 @@ pub(crate) struct InnerRead {
     pending_movie_detail: TypedStatement<(UserId, MovieId), PendingMovieDetailRow>,
     #[sql = "SELECT id FROM seasons WHERE show_id = ? AND season = ?"]
     season_id_for: TypedStatement<(ShowId, SeasonNumber), SeasonId>,
+    // The episode after ?3 that is not ignored, nor watched when ?4 is set.
     #[sql = "SELECT e.id, e.aired FROM episodes e"]
-    #[sql = "JOIN episodes c ON c.id = ?2"]
-    #[sql = "WHERE e.show_id = ?1"]
+    #[sql = "JOIN episodes c ON c.id = ?3"]
+    #[sql = "WHERE e.show_id = ?2"]
     #[sql = "    AND (e.season > c.season OR (e.season = c.season AND e.episode > c.episode))"]
+    #[sql = "    AND NOT EXISTS ("]
+    #[sql = "        SELECT 1 FROM watched_episodes we"]
+    #[sql = "        WHERE we.user_id = ?1 AND we.show_id = e.show_id AND we.season = e.season AND we.episode = e.episode"]
+    #[sql = "            AND (?4 OR we.ignored)"]
+    #[sql = "    )"]
     #[sql = "ORDER BY e.season, e.episode"]
     #[sql = "LIMIT 1"]
-    next_episode_after: TypedStatement<(ShowId, EpisodeId), (EpisodeId, Option<Timestamp>)>,
+    next_episode_after:
+        TypedStatement<(UserId, ShowId, EpisodeId, bool), (EpisodeId, Option<Timestamp>)>,
+    #[sql = "SELECT 1 FROM watched_episodes we"]
+    #[sql = "JOIN episodes e ON e.show_id = we.show_id AND e.season = we.season AND e.episode = we.episode"]
+    #[sql = "WHERE we.user_id = ? AND e.id = ? AND NOT we.ignored LIMIT 1"]
+    has_watched_episode: TypedStatement<(UserId, EpisodeId), (i64,)>,
 
     // schedule: episodes airing in the next N days
     #[sql = "SELECT e.show_id, e.season, e.episode, e.aired"]
@@ -1250,7 +1273,7 @@ pub(crate) struct InnerRead {
     list_schedule_movies: TypedStatement<(UserId, Timestamp, Timestamp), ScheduleMovieRow>,
 
     // all watched + existence checks (backup export/import)
-    #[sql = "SELECT w.id, coalesce(u.login, u.email) AS login, w.timestamp, w.show_id, w.season, w.episode FROM watched_episodes w"]
+    #[sql = "SELECT w.id, coalesce(u.login, u.email) AS login, w.timestamp, w.show_id, w.season, w.episode, w.ignored FROM watched_episodes w"]
     #[sql = "JOIN users u ON u.id = w.user_id"]
     #[sql = "ORDER BY login, w.show_id, w.season, w.episode, w.id"]
     list_all_watched_episodes: TypedStatement<(), AllWatchedEpisodeRow>,
@@ -1783,10 +1806,20 @@ pub(crate) struct InnerWrite {
     insert_season_string: TypedStatement<(SeasonId, api::Locale, api::StringKind, String), ()>,
 
     // watched
-    #[sql = "INSERT OR IGNORE INTO watched_episodes (id, user_id, timestamp, show_id, season, episode)"]
-    #[sql = "VALUES (?, ?, ?, ?, ?, ?)"]
-    insert_watched_episode:
-        TypedStatement<(WatchedId, UserId, Timestamp, ShowId, SeasonNumber, u32), ()>,
+    #[sql = "INSERT OR IGNORE INTO watched_episodes (id, user_id, timestamp, show_id, season, episode, ignored)"]
+    #[sql = "VALUES (?, ?, ?, ?, ?, ?, ?)"]
+    insert_watched_episode: TypedStatement<
+        (
+            WatchedId,
+            UserId,
+            Timestamp,
+            ShowId,
+            SeasonNumber,
+            u32,
+            bool,
+        ),
+        (),
+    >,
     #[sql = "INSERT OR IGNORE INTO watched_movies (id, user_id, timestamp, movie_id)"]
     #[sql = "VALUES (?, ?, ?, ?)"]
     insert_watched_movie: TypedStatement<(WatchedId, UserId, Timestamp, MovieId), ()>,
@@ -1812,6 +1845,8 @@ pub(crate) struct InnerWrite {
     delete_watched_movie: TypedStatement<(UserId, WatchedId), ()>,
     #[sql = "UPDATE watched_episodes SET season = ?, episode = ? WHERE user_id = ? AND id = ?"]
     move_watched_episode: TypedStatement<(SeasonNumber, u32, UserId, WatchedId), ()>,
+    #[sql = "UPDATE watched_episodes SET ignored = ? WHERE user_id = ? AND id = ?"]
+    set_watched_ignored: TypedStatement<(bool, UserId, WatchedId), ()>,
 
     // pending table management
     #[sql = "INSERT INTO pending (id, user_id, timestamp, show_id, episode_id) VALUES (?, ?, ?, ?, ?)"]
@@ -3065,7 +3100,8 @@ impl InnerRead {
 
         while let Some(r) = stmt.next().transpose()? {
             if let Some(show_id) = r.show_id {
-                watched_episodes.push((r.id, r.login, r.timestamp, show_id, r.season, r.episode));
+                let code = api::Code::new(r.season, r.episode);
+                watched_episodes.push((r.id, r.login, r.timestamp, show_id, code, r.ignored));
             }
         }
 
@@ -3885,6 +3921,8 @@ impl Database {
         result.await?
     }
 
+    /// Mark every episode of a season without an entry watched or ignored, and
+    /// return them in order.
     #[tracing::instrument(skip(self), ret(level = "trace"))]
     pub(crate) async fn mark_watched_remaining(
         &self,
@@ -3892,8 +3930,9 @@ impl Database {
         show_id: ShowId,
         season: SeasonNumber,
         mark_time: MarkTime,
+        ignored: bool,
         now: Timestamp,
-    ) -> Result<Option<EpisodeId>> {
+    ) -> Result<Vec<EpisodeId>> {
         let result = self.transaction(move |s| {
             let s = &mut *s;
             let read = &mut s.read;
@@ -3902,12 +3941,10 @@ impl Database {
                 .select_unwatched_by_show_season
                 .bind((user, show_id, season))?;
 
-            let mut last = None::<(u32, EpisodeId)>;
+            let mut marked = Vec::new();
 
             while let Some(r) = stmt.next().transpose()? {
-                if last.is_none_or(|(number, _)| r.number > number) {
-                    last = Some((r.number, r.id));
-                }
+                marked.push(r.id);
 
                 let timestamp = read.episodes.episode_mark_time(r.id, mark_time, now)?;
 
@@ -3918,11 +3955,12 @@ impl Database {
                     r.show_id,
                     r.season,
                     r.number,
+                    ignored,
                 ))?;
             }
 
             stmt.reset()?;
-            Ok(last.map(|(_, id)| id))
+            Ok(marked)
         });
 
         result.await
@@ -4981,6 +5019,7 @@ impl Database {
                         id: r.id,
                         timestamp: r.timestamp,
                         episode,
+                        ignored: r.ignored,
                     });
                 }
             }
@@ -5474,6 +5513,7 @@ impl Database {
         id: WatchedId,
         kind: WatchedKind,
         mark_time: MarkTime,
+        ignored: bool,
         now: Timestamp,
     ) -> Result<api::Watched> {
         let result = self.inner.write(move |s| {
@@ -5494,10 +5534,13 @@ impl Database {
                         key.show_id,
                         key.season,
                         key.number,
+                        ignored,
                     ))?;
                     (id, timestamp)
                 }
                 WatchedKind::Movie { movie } => {
+                    anyhow::ensure!(!ignored, "Movies cannot be ignored");
+
                     let timestamp = match mark_time {
                         MarkTime::Now => now,
                         MarkTime::At(ts) => ts,
@@ -5519,6 +5562,7 @@ impl Database {
                 id: watched_id,
                 timestamp,
                 kind,
+                ignored,
             })
         });
 
@@ -5538,7 +5582,7 @@ impl Database {
     ) -> Result<()> {
         let result = self.inner.write(move |s| {
             s.insert_watched_episode
-                .execute((id, user, timestamp, show_id, season, episode))?;
+                .execute((id, user, timestamp, show_id, season, episode, false))?;
             Ok(())
         });
 
@@ -5729,8 +5773,8 @@ impl Database {
         id: WatchedId,
         timestamp: Timestamp,
         show_id: ShowId,
-        season: SeasonNumber,
-        episode: u32,
+        code: api::Code,
+        ignored: bool,
     ) -> Result<bool> {
         let result = self.inner.write(move |s| {
             let exists = s.watched_episode_exists.bind((id,))?.first()?.is_some();
@@ -5739,8 +5783,15 @@ impl Database {
                 return Ok(false);
             }
 
-            s.insert_watched_episode
-                .execute((id, user, timestamp, show_id, season, episode))?;
+            s.insert_watched_episode.execute((
+                id,
+                user,
+                timestamp,
+                show_id,
+                code.season,
+                code.episode,
+                ignored,
+            ))?;
             Ok(true)
         });
 
@@ -5788,6 +5839,21 @@ impl Database {
     }
 
     #[tracing::instrument(skip(self), ret(level = "trace"))]
+    pub(crate) async fn set_watched_ignored(
+        &self,
+        user: UserId,
+        id: WatchedId,
+        ignored: bool,
+    ) -> Result<()> {
+        let result = self.inner.write(move |s| {
+            s.set_watched_ignored.execute((ignored, user, id))?;
+            Ok(())
+        });
+
+        result.await?
+    }
+
+    #[tracing::instrument(skip(self), ret(level = "trace"))]
     pub(crate) async fn orphaned_for_show(
         &self,
         user: UserId,
@@ -5805,6 +5871,7 @@ impl Database {
                     show_id: r.show_id,
                     season: r.season,
                     episode: r.episode,
+                    ignored: r.ignored,
                 });
             }
 
@@ -5921,16 +5988,36 @@ impl Database {
         result.await?
     }
 
+    /// Move the show's pending slot on if its episode is among the just ignored
+    /// `episodes`: to the next episode that is not ignored when it had been
+    /// watched, as in a rewatch, otherwise to the next one with no entry.
     #[tracing::instrument(skip(self), ret(level = "trace"))]
-    pub(crate) async fn skip_pending_episode(
+    pub(crate) async fn advance_pending_past_ignored(
         &self,
         user: UserId,
         show_id: api::ShowId,
-        episode_id: api::EpisodeId,
+        episodes: Vec<api::EpisodeId>,
         now: Timestamp,
     ) -> Result<()> {
-        let result = self.inner.write(move |s| {
-            let next = s.next_episode_after.bind((show_id, episode_id))?.first()?;
+        let result = self.transaction(move |s| {
+            let Some((pending, _)) = s.pending_for_show.bind((user, show_id))?.first()? else {
+                return Ok(());
+            };
+
+            if !episodes.contains(&pending) {
+                return Ok(());
+            }
+
+            let rewatch = s
+                .has_watched_episode
+                .bind((user, pending))?
+                .first()?
+                .is_some();
+
+            let next = s
+                .next_episode_after
+                .bind((user, show_id, pending, !rewatch))?
+                .first()?;
 
             match next {
                 Some((next_id, aired)) => {
@@ -5952,7 +6039,7 @@ impl Database {
             Ok(())
         });
 
-        result.await?
+        result.await
     }
 
     #[tracing::instrument(skip(self), ret(level = "trace"))]
@@ -6094,9 +6181,9 @@ impl Database {
         result.await?
     }
 
-    /// Fill the user's pending slot for a show with the episode after
-    /// `episode_id`, but ONLY if it currently has no pending episode. Called
-    /// after MarkWatched clears the old pending row.
+    /// Fill the user's pending slot for a show with the next episode after
+    /// `episode_id` that is not ignored, but ONLY if it currently has no pending
+    /// episode. Called after MarkWatched clears the old pending row.
     #[tracing::instrument(skip(self), ret(level = "trace"))]
     pub(crate) async fn fill_pending_for_show_from(
         &self,
@@ -6116,8 +6203,10 @@ impl Database {
                 return Ok(());
             }
 
-            let Some((next_id, aired)) =
-                s.next_episode_after.bind((show_id, episode_id))?.first()?
+            let Some((next_id, aired)) = s
+                .next_episode_after
+                .bind((user, show_id, episode_id, false))?
+                .first()?
             else {
                 return Ok(());
             };
@@ -7296,6 +7385,7 @@ fn watched_episode_from_row(r: WatchedEpisodeRow) -> api::WatchedEpisode {
         season: r.season,
         number: r.number,
         episode_id: r.episode_id,
+        ignored: r.ignored,
     }
 }
 
@@ -7356,6 +7446,7 @@ fn watched_from_row(r: WatchedRow) -> Result<api::Watched> {
         id: r.id,
         timestamp: r.timestamp,
         kind,
+        ignored: r.ignored,
     })
 }
 

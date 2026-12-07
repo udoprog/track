@@ -175,6 +175,9 @@ enum BackupRow {
         episode: u32,
         #[serde(with = "ts_utc")]
         timestamp: api::Timestamp,
+        /// Whether the episode was ignored rather than watched.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        ignored: bool,
     },
     /// A single watched movie.
     WatchedMovie {
@@ -303,14 +306,15 @@ async fn export(db: &Database, mut out: impl Write) -> Result<()> {
         }
     }
 
-    for (id, user, timestamp, show, season, episode) in snapshot.watched_episodes {
+    for (id, user, timestamp, show, code, ignored) in snapshot.watched_episodes {
         let row = BackupRow::WatchedEpisode {
             id,
             user: Some(user),
             show,
-            season,
-            episode,
+            season: code.season,
+            episode: code.episode,
             timestamp,
+            ignored,
         };
         write(row)?;
     }
@@ -556,10 +560,12 @@ async fn import(db: &Database, input: impl BufRead) -> Result<ImportReport> {
                 season,
                 episode,
                 timestamp,
+                ignored,
             } => {
                 let user = users.get(user).await?;
+                let code = api::Code::new(season, episode);
                 let inserted = db
-                    .import_watched_episode(user, id, timestamp, show, season, episode)
+                    .import_watched_episode(user, id, timestamp, show, code, ignored)
                     .await?;
                 report.watched.record(inserted);
             }
@@ -1051,6 +1057,36 @@ mod tests {
             dst.export_snapshot().await.unwrap().watched_episodes[0].1,
             "root"
         );
+    }
+
+    #[tokio::test]
+    async fn ignored_episodes_round_trip() {
+        let dir = tempfile::tempdir().unwrap();
+        let src = temp_db(&dir, "src.db").await;
+        seed(&src).await;
+        let root = src.default_owner().await.unwrap();
+
+        // A watched entry is written as it was before the field existed.
+        let exported = String::from_utf8(export_to_vec(&src).await).unwrap();
+        assert!(!exported.contains("ignored"), "{exported}");
+
+        let show = api::ShowId::new(1001);
+        let code = api::Code::new(api::SeasonNumber::from_ordinal(1), 2);
+        src.import_watched_episode(root, api::WatchedId::new(5002), ts(), show, code, true)
+            .await
+            .unwrap();
+
+        let exported = export_to_vec(&src).await;
+        let dst = temp_db(&dir, "dst.db").await;
+        import(&dst, exported.as_slice()).await.unwrap();
+
+        let snapshot = dst.export_snapshot().await.unwrap();
+        let ignored = snapshot
+            .watched_episodes
+            .iter()
+            .map(|w| (w.0.get(), w.5))
+            .collect::<Vec<_>>();
+        assert_eq!(ignored, [(5001, false), (5002, true)]);
     }
 
     #[tokio::test]

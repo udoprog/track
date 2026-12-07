@@ -1113,6 +1113,7 @@ impl ShowDetail {
                         .body(api::MarkWatchedRequest {
                             kind: api::WatchedKind::Episode { show, episode },
                             mark_time,
+                            ignored: false,
                         })
                         .on_packet(ctx.link().callback(WatchMsg::MarkWatchedDone))
                         .send();
@@ -1196,6 +1197,7 @@ impl ShowDetail {
                             show_id,
                             season,
                             mark_time,
+                            ignored: false,
                         })
                         .on_packet(ctx.link().callback(WatchMsg::WatchRemainingDone))
                         .send();
@@ -1376,6 +1378,7 @@ impl ShowDetail {
                             .body(api::MarkWatchedRequest {
                                 kind: api::WatchedKind::Episode { show, episode },
                                 mark_time,
+                                ignored: false,
                             })
                             .on_packet(ctx.link().callback(PickMsg::BulkMarkDone))
                             .send()

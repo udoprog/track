@@ -248,11 +248,11 @@ async fn episodes_needing_air_sync_respects_window_and_interval() {
     );
 }
 
-/// Skipping an episode must stamp the pending row with the *next* episode's air
+/// Ignoring the pending episode must stamp the pending row with the *next* episode's air
 /// date, so an unaired successor stays dormant until it falls inside the
 /// dashboard cutoff - the same rule the mark-watched path follows.
 #[tokio::test]
-async fn skip_pending_episode_uses_next_air_date() {
+async fn ignoring_pending_episode_uses_next_air_date() {
     let dir = tempfile::tempdir().unwrap();
     let db = Database::open(dir.path().join("test.db"), OpenMode::Bulk, 1).unwrap();
 
@@ -277,7 +277,9 @@ async fn skip_pending_episode_uses_next_air_date() {
         .unwrap();
     db.add_pending_episode(root, show, e1, now).await.unwrap();
 
-    db.skip_pending_episode(root, show, e1, now).await.unwrap();
+    db.advance_pending_past_ignored(root, show, vec![e1], now)
+        .await
+        .unwrap();
 
     // E2 airs beyond the cutoff, so it is not on the dashboard yet.
     assert!(db.pending(root, now).await.unwrap().is_empty());
@@ -287,8 +289,10 @@ async fn skip_pending_episode_uses_next_air_date() {
     assert_eq!(pending.len(), 1);
     assert_eq!(pending[0].timestamp, airs_later);
 
-    // Skipping the last episode empties the show's pending slot.
-    db.skip_pending_episode(root, show, e2, now).await.unwrap();
+    // Ignoring the last episode empties the show's pending slot.
+    db.advance_pending_past_ignored(root, show, vec![e2], now)
+        .await
+        .unwrap();
     assert!(db.pending(root, airs_later).await.unwrap().is_empty());
 }
 
@@ -661,7 +665,14 @@ async fn tracking_watch_history_and_pending_are_per_user() -> Result<()> {
     // Root watches E1 and moves on; alice is unaffected.
     let episode = api::WatchedKind::Episode { show, episode: e1 };
     let watched = db
-        .mark_watched(root, api::WatchedId::random(), episode, MarkTime::Now, now)
+        .mark_watched(
+            root,
+            api::WatchedId::random(),
+            episode,
+            MarkTime::Now,
+            false,
+            now,
+        )
         .await?;
     crate::pending::PendingSystem::new(db.clone())
         .on_episode_watched_from(root, show, e1, now)
@@ -876,6 +887,7 @@ async fn finish_season(
         WatchedId::random(),
         kind(episodes[0].0),
         MarkTime::Now,
+        false,
         now,
     )
     .await?;
@@ -883,9 +895,10 @@ async fn finish_season(
         .await?;
 
     if bulk {
-        if let Some(last) = db
-            .mark_watched_remaining(root, show, season, MarkTime::Now, now)
+        if let Some(&last) = db
+            .mark_watched_remaining(root, show, season, MarkTime::Now, false, now)
             .await?
+            .last()
         {
             pending
                 .on_episode_watched_from(root, show, last, now)
@@ -899,8 +912,15 @@ async fn finish_season(
                 continue;
             }
 
-            db.mark_watched(root, WatchedId::random(), kind(id), MarkTime::Now, now)
-                .await?;
+            db.mark_watched(
+                root,
+                WatchedId::random(),
+                kind(id),
+                MarkTime::Now,
+                false,
+                now,
+            )
+            .await?;
             pending.on_episode_watched_from(root, show, id, now).await?;
         }
     }
@@ -1048,6 +1068,393 @@ async fn next_episode_follows_the_most_recent_watch_in_scope() -> Result<()> {
 
     assert_eq!(listed().await?, (false, false));
 
+    Ok(())
+}
+
+/// A tracked show with the special S00E01 (id 1), S01E01 to S01E04 (11 to 14)
+/// and S02E01 (21), all aired, marked as the websocket handlers do.
+struct IgnoredShow {
+    db: Database,
+    pending: crate::pending::PendingSystem,
+    root: UserId,
+    clock: std::cell::Cell<i64>,
+}
+
+impl IgnoredShow {
+    const ID: ShowId = ShowId::new(1);
+
+    async fn new() -> Result<Self> {
+        let db = Database::open_scratch()?;
+        let root = db.test_root().await?;
+        db.create_show(Self::ID, "", None, "").await?;
+        db.set_show_tracked(root, Self::ID, true).await?;
+
+        for (id, season, number) in [
+            (1, 0, 1),
+            (11, 1, 1),
+            (12, 1, 2),
+            (13, 1, 3),
+            (14, 1, 4),
+            (21, 2, 1),
+        ] {
+            let season = if season == 0 {
+                SeasonNumber::Specials
+            } else {
+                SeasonNumber::from_ordinal(season)
+            };
+            let aired = Some(ms(1_600_000_000_000));
+            db.upsert_episode(EpisodeId::new(id), Self::ID, season, number, None, aired)
+                .await?;
+        }
+
+        Ok(Self {
+            pending: crate::pending::PendingSystem::new(db.clone()),
+            db,
+            root,
+            clock: std::cell::Cell::new(1_700_000_000_000),
+        })
+    }
+
+    fn now(&self) -> Timestamp {
+        self.clock.set(self.clock.get() + 60_000);
+        ms(self.clock.get())
+    }
+
+    async fn mark(&self, episode: u64, ignored: bool) -> Result<api::Watched> {
+        let now = self.now();
+        let episode = EpisodeId::new(episode);
+        let kind = WatchedKind::Episode {
+            show: Self::ID,
+            episode,
+        };
+        let id = WatchedId::random();
+        let watched = self
+            .db
+            .mark_watched(self.root, id, kind, MarkTime::Now, ignored, now)
+            .await?;
+
+        if ignored {
+            self.pending
+                .on_episodes_ignored(self.root, Self::ID, vec![episode], now)
+                .await?;
+        } else {
+            self.pending
+                .on_episode_watched_from(self.root, Self::ID, episode, now)
+                .await?;
+        }
+
+        Ok(watched)
+    }
+
+    async fn watch(&self, episode: u64) -> Result<api::Watched> {
+        self.mark(episode, false).await
+    }
+
+    async fn ignore(&self, episode: u64) -> Result<api::Watched> {
+        self.mark(episode, true).await
+    }
+
+    async fn ignore_remaining(&self, season: u32) -> Result<()> {
+        let now = self.now();
+        let season = SeasonNumber::from_ordinal(season);
+        let marked = self
+            .db
+            .mark_watched_remaining(self.root, Self::ID, season, MarkTime::Now, true, now)
+            .await?;
+        self.pending
+            .on_episodes_ignored(self.root, Self::ID, marked, now)
+            .await
+    }
+
+    async fn choose(&self, episode: u64) -> Result<()> {
+        self.db
+            .add_pending_episode(self.root, Self::ID, EpisodeId::new(episode), self.now())
+            .await
+    }
+
+    async fn pending(&self) -> Result<Option<u64>> {
+        let kind = WatchedKind::Episode {
+            show: Self::ID,
+            episode: EpisodeId::new(0),
+        };
+
+        Ok(match self.db.pending_before(self.root, kind).await? {
+            api::PendingBefore::Episode { episode, .. } => Some(episode.get()),
+            _ => None,
+        })
+    }
+
+    async fn next(&self, scope: api::EpisodeScope) -> Result<Option<u64>> {
+        let next = self
+            .db
+            .next_episode(self.root, Self::ID, scope, self.now())
+            .await?;
+        Ok(next.map(|id| id.get()))
+    }
+
+    async fn item(&self) -> Result<api::MediaItem> {
+        self.db
+            .media_items(self.root)
+            .await?
+            .into_iter()
+            .find(|m| m.kind == api::MediaKind::Shows)
+            .context("the show")
+    }
+}
+
+/// Ignoring moves pending only off the ignored episode: past everything with
+/// an entry, or in a rewatch only past what is ignored.
+#[tokio::test]
+async fn ignoring_moves_pending_off_the_ignored_episode() -> Result<()> {
+    let s = IgnoredShow::new().await?;
+
+    // Ignoring with nothing pending queues nothing.
+    s.ignore(1).await?;
+    assert_eq!(s.pending().await?, None);
+
+    s.watch(12).await?;
+    s.choose(11).await?;
+
+    // Another episode, here S01E03, leaves pending alone.
+    s.ignore(13).await?;
+    assert_eq!(s.pending().await?, Some(11));
+
+    // S01E02 is watched and S01E03 ignored, so S01E04 is the next without one.
+    s.ignore(11).await?;
+    assert_eq!(s.pending().await?, Some(14));
+
+    // A rewatch goes on to episodes already watched, but not to ignored ones.
+    let s = IgnoredShow::new().await?;
+    for episode in [11, 12, 13, 14] {
+        s.watch(episode).await?;
+    }
+    s.ignore(12).await?;
+    assert_eq!(s.pending().await?, Some(21));
+    s.choose(11).await?;
+    s.ignore(11).await?;
+    assert_eq!(s.pending().await?, Some(13));
+
+    // With none left, pending is cleared.
+    s.choose(21).await?;
+    s.ignore(21).await?;
+    assert_eq!(s.pending().await?, None);
+    Ok(())
+}
+
+/// Ignoring the rest of a season moves pending only when it was in there.
+#[tokio::test]
+async fn ignoring_remaining_moves_pending_out_of_the_season() -> Result<()> {
+    let s = IgnoredShow::new().await?;
+    s.watch(11).await?;
+    s.ignore_remaining(2).await?;
+    assert_eq!(s.pending().await?, Some(12));
+    s.ignore_remaining(1).await?;
+    assert_eq!(s.pending().await?, None);
+
+    let s = IgnoredShow::new().await?;
+    s.watch(11).await?;
+    s.ignore_remaining(1).await?;
+    assert_eq!(s.pending().await?, Some(21));
+
+    let watched = s.db.episodes_watched(s.root, IgnoredShow::ID).await?;
+    let mut watched = watched
+        .iter()
+        .map(|w| (w.episode_id.get(), w.ignored))
+        .collect::<Vec<_>>();
+    watched.sort();
+    assert_eq!(watched, [(11, false), (12, true), (13, true), (14, true)]);
+
+    // A pending rewatch of S01E01 is not among the remaining episodes.
+    let s = IgnoredShow::new().await?;
+    s.watch(11).await?;
+    s.choose(11).await?;
+    s.ignore_remaining(1).await?;
+    assert_eq!(s.pending().await?, Some(11));
+    Ok(())
+}
+
+/// An ignored episode is never picked automatically, even when it has been
+/// watched too, but can be chosen by hand.
+#[tokio::test]
+async fn ignored_episodes_are_never_picked() -> Result<()> {
+    use api::EpisodeScope::{Regular, Specials};
+
+    let s = IgnoredShow::new().await?;
+    s.ignore(11).await?;
+    s.db.fill_pending_for_show(IgnoredShow::ID, s.now()).await?;
+    assert_eq!(s.pending().await?, Some(12));
+    assert_eq!(s.next(Regular).await?, Some(12));
+
+    s.choose(11).await?;
+    assert_eq!(s.pending().await?, Some(11));
+
+    // Marking watched passes over ignored episodes.
+    s.watch(13).await?;
+    s.ignore(13).await?;
+    s.watch(12).await?;
+    assert_eq!(s.pending().await?, Some(14));
+    assert_eq!(s.next(Regular).await?, Some(14));
+
+    // The order follows the last real watch, not a later ignored entry.
+    s.ignore(21).await?;
+    assert_eq!(s.next(Regular).await?, Some(14));
+
+    assert_eq!(s.next(Specials).await?, Some(1));
+    s.ignore(1).await?;
+    assert_eq!(s.next(Specials).await?, None);
+    Ok(())
+}
+
+#[cfg(feature = "import")]
+#[tokio::test]
+async fn import_fills_pending_past_ignored_episodes() -> Result<()> {
+    let s = IgnoredShow::new().await?;
+    s.ignore(1).await?;
+    s.ignore(11).await?;
+    s.db.fill_pending_for_show_import(s.root, IgnoredShow::ID)
+        .await?;
+    assert_eq!(s.pending().await?, Some(12));
+    Ok(())
+}
+
+/// Ignored episodes count as watched in progress but not as the last watch.
+#[tokio::test]
+async fn ignored_episodes_count_as_seen() -> Result<()> {
+    let s = IgnoredShow::new().await?;
+    s.ignore(11).await?;
+
+    let item = s.item().await?;
+    assert_eq!((item.unwatched_episodes, item.last_watched_at), (4, None));
+
+    let watched = s.watch(12).await?;
+    s.ignore(13).await?;
+
+    let item = s.item().await?;
+    assert_eq!(
+        (item.unwatched_episodes, item.last_watched_at),
+        (2, Some(watched.timestamp))
+    );
+
+    s.db.transaction(|s| {
+        s.upsert_season(IgnoredShow::ID, SeasonNumber::from_ordinal(1), None)?;
+        Ok(())
+    })
+    .await?;
+    let seasons = s.db.seasons(Some(s.root), IgnoredShow::ID).await?;
+    let s1 = seasons
+        .iter()
+        .find(|s| s.season == SeasonNumber::from_ordinal(1));
+    assert_eq!(s1.map(|s| s.watched_count), Some(3));
+    Ok(())
+}
+
+/// Switching an entry keeps its time and pending; moving one keeps its flag,
+/// also once orphaned; removing works as for a watch. Movies and other users'
+/// entries cannot be ignored.
+#[tokio::test]
+async fn ignored_entries_switch_move_and_remove() -> Result<()> {
+    let s = IgnoredShow::new().await?;
+    let (db, root, show) = (&s.db, s.root, IgnoredShow::ID);
+    let entry = s.watch(11).await?;
+    assert!(!entry.ignored);
+    s.choose(11).await?;
+
+    let alice = db
+        .test_user("alice", None, auth::Role::Regular, None)
+        .await?;
+    db.set_watched_ignored(alice, entry.id, true).await?;
+    let list = async |episode| -> Result<Vec<(Timestamp, bool)>> {
+        let watched = db
+            .watched_for_episode(root, EpisodeId::new(episode))
+            .await?;
+        Ok(watched.iter().map(|w| (w.timestamp, w.ignored)).collect())
+    };
+    assert_eq!(list(11).await?, [(entry.timestamp, false)]);
+
+    db.set_watched_ignored(root, entry.id, true).await?;
+    assert_eq!(list(11).await?, [(entry.timestamp, true)]);
+    assert_eq!(s.pending().await?, Some(11));
+
+    let s1 = SeasonNumber::from_ordinal(1);
+    db.move_watched_episode(root, entry.id, s1, 2).await?;
+    assert_eq!(list(12).await?, [(entry.timestamp, true)]);
+
+    db.move_watched_episode(root, entry.id, s1, 99).await?;
+    let orphaned = db.orphaned_for_show(root, show).await?;
+    assert_eq!(
+        orphaned.iter().map(|w| w.ignored).collect::<Vec<_>>(),
+        [true]
+    );
+
+    db.move_watched_episode(root, entry.id, s1, 1).await?;
+    db.set_watched_ignored(root, entry.id, false).await?;
+    assert_eq!(list(11).await?, [(entry.timestamp, false)]);
+
+    let ignored = s.ignore(13).await?;
+    assert!(ignored.ignored);
+    db.remove_watched(root, ignored.id).await?;
+    assert!(list(13).await?.is_empty());
+
+    let movie = MovieId::new(1);
+    db.create_movie(movie, "", None, "").await?;
+    let kind = WatchedKind::Movie { movie };
+    let id = WatchedId::random();
+    assert!(
+        db.mark_watched(root, id, kind, MarkTime::Now, true, s.now())
+            .await
+            .is_err()
+    );
+    assert!(db.watched_for_movie(root, movie).await?.is_empty());
+    Ok(())
+}
+
+/// A run in the history holds only watched or only ignored entries.
+#[tokio::test]
+async fn history_runs_never_mix_ignored_and_watched() -> Result<()> {
+    let s = IgnoredShow::new().await?;
+    s.watch(11).await?;
+    s.ignore(12).await?;
+    s.ignore(13).await?;
+    s.watch(14).await?;
+
+    let req = api::ListHistoryRequest {
+        filter: String::new(),
+        shows: true,
+        movies: true,
+        offset: 0,
+        limit: 10,
+    };
+    let groups = s.db.list_history(s.root, req).await?.groups;
+    let runs = groups
+        .iter()
+        .map(|g| g.watches.iter().map(|w| w.ignored).collect::<Vec<_>>())
+        .collect::<Vec<_>>();
+    assert_eq!(runs, [vec![false], vec![true, true], vec![false]]);
+    Ok(())
+}
+
+/// 2026-12-07-ignored-episodes.sql leaves existing entries watched and gives
+/// the schema a fresh database has.
+#[test]
+fn migration_keeps_existing_entries_watched() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let path = dir.path().join("old.db");
+    let fresh = dir.path().join("fresh.db");
+
+    drop(before_yew_auth_db(&path)?);
+    drop(Database::open(&path, OpenMode::Bulk, 1)?);
+    drop(Database::open(&fresh, OpenMode::Bulk, 1)?);
+
+    let c = OpenOptions::new().read_write().open(&path)?;
+    let fresh = OpenOptions::new().read_write().open(&fresh)?;
+    assert_eq!(schema(&c)?, schema(&fresh)?);
+    assert_eq!(
+        texts(
+            &c,
+            "SELECT id || ' ' || timestamp || ' ' || ignored FROM watched_episodes"
+        )?,
+        ["10 5 0"]
+    );
     Ok(())
 }
 

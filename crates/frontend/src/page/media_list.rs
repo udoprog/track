@@ -440,6 +440,7 @@ impl MediaList {
                                 movie: api::MovieId::new(id),
                             },
                             mark_time,
+                            ignored: false,
                         })
                         .on_packet(ctx.link().callback(Msg::MarkWatchedDone))
                         .send();
@@ -621,6 +622,7 @@ impl MediaList {
                                             movie: api::MovieId::new(id),
                                         },
                                         mark_time,
+                                        ignored: false,
                                     })
                                     .on_packet(ctx.link().callback(
                                         |r: Result<ws::Packet<api::MarkWatched>, ws::Error>| {

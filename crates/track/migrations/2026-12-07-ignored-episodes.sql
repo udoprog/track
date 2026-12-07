@@ -1,0 +1,2 @@
+ALTER TABLE watched_episodes
+ADD COLUMN ignored INTEGER NOT NULL DEFAULT 0;

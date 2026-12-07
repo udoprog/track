@@ -115,7 +115,8 @@ CREATE TABLE
         timestamp INTEGER NOT NULL,
         show_id INTEGER,
         season INTEGER NOT NULL,
-        episode INTEGER NOT NULL
+        episode INTEGER NOT NULL,
+        ignored INTEGER NOT NULL DEFAULT 0
     );
 
 CREATE INDEX idx_watched_episodes_show ON watched_episodes (user_id, show_id, season, episode);

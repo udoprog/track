@@ -525,6 +525,7 @@ impl MovieDetail {
                         .body(api::MarkWatchedRequest {
                             kind: api::WatchedKind::Movie { movie },
                             mark_time,
+                            ignored: false,
                         })
                         .on_packet(ctx.link().callback(WatchMsg::MarkWatchedDone))
                         .send();
