@@ -172,6 +172,25 @@ pub async fn phones_show_the_backdrop_once(driver: &mut TestDriver, _: &mut Trac
     driver.snapshot("phone-show-backdrop").await
 }
 
+/// Wait for the entrance animations of dialogs and menus to finish, so their
+/// rects are where they come to rest.
+async fn wait_settled(driver: &TestDriver) -> Result<()> {
+    driver
+        .wait_until("the entrance animations to finish", async || {
+            let ret = driver
+                .webdriver()
+                .execute(
+                    "return document.getAnimations().filter(a => \
+                        a.timeline instanceof DocumentTimeline && a.playState === 'running' \
+                        && a.effect.getComputedTiming().iterations !== Infinity).length;",
+                    Vec::new(),
+                )
+                .await?;
+            Ok(ret.convert::<u32>()? == 0)
+        })
+        .await
+}
+
 /// Open the first episode's Translations modal from its menu.
 async fn open_episode_modal(driver: &TestDriver) -> Result<()> {
     driver
@@ -186,7 +205,8 @@ async fn open_episode_modal(driver: &TestDriver) -> Result<()> {
         .click()
         .await?;
 
-    driver.wait_count(".sockel-dialog", 1).await
+    driver.wait_count(".sockel-dialog", 1).await?;
+    wait_settled(driver).await
 }
 
 /// An episode's menu closes when the page around it is clicked.
@@ -622,6 +642,8 @@ pub async fn phone_popovers_are_sheets(driver: &mut TestDriver, _: &mut Track) -
         .await?
         .click()
         .await?;
+    driver.find_one_by("[data-testid=episode-menu]").await?;
+    wait_settled(driver).await?;
 
     let menu = driver
         .find_one_by("[data-testid=episode-menu]")
@@ -3398,6 +3420,7 @@ pub async fn numbering_map_folds_long_runs(
 
     // Unfolding keeps the row in place and unfolds TheTVDB's too.
     let fold = ".sockel-dialog .track-numbering-fold-row[aria-label='TMDB S1 E2–E29']";
+    wait_settled(driver).await?;
     let before = map_row_top(driver, fold, true).await?;
     driver.find_one_by(fold).await?.click().await?;
     driver
