@@ -10,7 +10,7 @@ rand = ["dep:rand"]
 yew = ["dep:yew", "dep:implicit-clone", "koine/yew023"]
 
 [dependencies]
-auth = { package = "watchword", version = "0.7", features = ["musli02"] }
+auth = { package = "watchword", version = "0.8", features = ["musli02"] }
 koine = { version = "0.3", features = ["musli02", "serde"] }
 
 base64 = "0.23.1"

@@ -24,7 +24,7 @@ required-features = ["import"]
 
 [dependencies]
 api = { path = "../api", features = ["rand", "sqll"] }
-auth = { package = "watchword", version = "0.7", features = ["axum08", "cloudflare", "musliweb06", "sqll015"] }
+auth = { package = "watchword", version = "0.8", features = ["axum08", "cloudflare", "musliweb06", "sqll015"] }
 
 anyhow = "1.0.104"
 axum = "0.8.9"
@@ -53,4 +53,4 @@ leaky-bucket = "1.1.2"
 rand = { version = "0.10.3", default-features = false }
 
 [dev-dependencies]
-auth = { package = "watchword", version = "0.7", features = ["test-util"] }
+auth = { package = "watchword", version = "0.8", features = ["test-util"] }
