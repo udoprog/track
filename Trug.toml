@@ -10,9 +10,6 @@ prefix = "track-"
 foreign = ["auth-*"]
 # The help pages name icons at runtime (`icon:` links).
 dynamic = ["track-icon-*"]
-# Set inline by sockel's pager; trug check reads only path dependencies' Rust
-# sources, not registry ones.
-properties = ["--pager-chars"]
 
 # The generated Sass lists are written by the pre_build hook below; ignore them so
 # rewriting them doesn't retrigger the watcher into a rebuild loop. A server run
