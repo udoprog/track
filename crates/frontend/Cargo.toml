@@ -8,13 +8,13 @@ crate-type = ["cdylib", "rlib"]
 
 [dependencies]
 api = { path = "../api", features = ["js", "yew"] }
-auth = { package = "watchword", version = "0.8", features = ["musliweb06", "yew023"] }
+auth = { package = "watchword", version = "0.10", features = ["musliweb07", "yew023"] }
 koine = "0.3"
 
 derive_more = { version = "2.1.1", features = ["display"] }
 gloo = "0.13.0"
 jiff-tzdb = "1.0"
-musli-web = { version = "0.6.0", default-features = false, features = ["web03", "yew023"] }
+musli-web = { version = "0.7.0", default-features = false, features = ["web03", "yew023"] }
 phrasebook = { version = "0.2", features = ["browser", "yew023"] }
 sockel = { version = "0.23", default-features = false, features = ["button", "confirm", "field", "head", "icons", "input", "layout", "menu", "notice", "overlay", "pager", "reorder", "skeleton"] }
 serde = { version = "1.0.229", features = ["derive"] }
