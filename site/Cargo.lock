@@ -643,9 +643,9 @@ checksum = "0c790de23124f9ab44544d7ac05d60440adc586479ce501c1d6d7da3cd8c9cf5"
 
 [[package]]
 name = "sockel"
-version = "0.23.0"
+version = "0.23.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "935bc64158d29f9ef0cd03a563ff9e5c43b9a194fa918ee3e0a440142576f418"
+checksum = "7b7e85798bcc2753f4c46559cf56ef389da56ff028ed7e22cb06c93a3c0f78bc"
 dependencies = [
  "js-sys",
  "wasm-bindgen",
