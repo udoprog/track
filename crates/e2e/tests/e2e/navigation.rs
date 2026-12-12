@@ -332,6 +332,38 @@ pub async fn errors_show_as_a_card(driver: &mut TestDriver, track: &mut Track) -
     driver.wait_count("#error", 0).await
 }
 
+/// A failing browser call says why by name and message, without the stack
+/// trace of the thrown error.
+pub async fn browser_errors_show_their_cause(driver: &mut TestDriver, _: &mut Track) -> Result<()> {
+    driver.wait_texts(".track-site-title", ["Track"]).await?;
+    driver
+        .webdriver()
+        .execute(
+            "history.pushState = () => { throw new DOMException('Too many calls', 'SecurityError'); };",
+            Vec::new(),
+        )
+        .await?;
+
+    driver
+        .find_one_by(".track-toolbar-item[title=Media]")
+        .await?
+        .click()
+        .await?;
+
+    driver
+        .wait_texts(
+            "#error .sockel-error-box-message",
+            ["Pushing browser history state"],
+        )
+        .await?;
+    driver
+        .wait_texts(
+            "#error .sockel-error-box-causes li",
+            ["SecurityError: Too many calls"],
+        )
+        .await
+}
+
 /// Phone navigation keeps short and long labels in the same columns.
 pub async fn phone_menu_rows_align(driver: &mut TestDriver, _: &mut Track) -> Result<()> {
     driver.set_window_size(400, 850).await?;

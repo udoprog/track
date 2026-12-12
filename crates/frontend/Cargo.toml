@@ -11,7 +11,7 @@ api = { path = "../api", features = ["js", "yew"] }
 auth = { package = "watchword", version = "0.10", features = ["musliweb07", "yew023"] }
 koine = "0.3"
 
-derive_more = { version = "2.1.1", features = ["display"] }
+because = "0.1.0"
 gloo = "0.13.0"
 jiff-tzdb = "1.0"
 musli-web = { version = "0.7.0", default-features = false, features = ["web03", "yew023"] }

@@ -1,10 +1,11 @@
-use core::fmt;
 use core::iter;
 use core::ops::Deref;
 
 use std::rc::Rc;
 
-use derive_more::Display;
+pub(crate) use because::Context as CustomContext;
+
+use gloo::utils::errors::{JsError, NotJsError};
 use musli_web::web;
 use wasm_bindgen::JsValue;
 use yew::html::ImplicitClone;
@@ -41,6 +42,7 @@ impl Deref for RcError {
     }
 }
 
+#[derive(because::Error)]
 pub(crate) struct Error {
     pub(crate) message: Message,
     source: Option<Box<Source>>,
@@ -49,169 +51,136 @@ pub(crate) struct Error {
 /// One variant per distinct operation, so a failure's displayed message points
 /// at exactly what was being attempted. Variants carry the relevant parameters
 /// when the failing handler already has them in scope, to aid troubleshooting.
-#[derive(Debug, Clone, Display)]
+#[derive(Debug, Clone, because::Message)]
 pub(crate) enum Message {
-    #[display("WebSocket Error")]
+    #[message("WebSocket Error")]
     WebSocketError,
-    #[display("Missing window")]
+    #[message("Missing window")]
     MissingWindow,
-    #[display("Missing history API")]
+    #[message("Missing history API")]
     MissingHistory,
-    #[display("Reading location pathname")]
+    #[message("Reading location pathname")]
     ReadingPathname,
-    #[display("Pushing browser history state")]
+    #[message("Pushing browser history state")]
     PushState,
-    #[display("Replacing browser history state")]
+    #[message("Replacing browser history state")]
     ReplaceState,
-    #[display("Loading pending")]
+    #[message("Loading pending")]
     LoadingPending,
-    #[display("Loading schedule")]
+    #[message("Loading schedule")]
     LoadingSchedule,
-    #[display("Loading config")]
+    #[message("Loading config")]
     LoadingConfig,
-    #[display("Loading show")]
+    #[message("Loading show")]
     LoadingShow,
-    #[display("Loading seasons")]
+    #[message("Loading seasons")]
     LoadingSeasons,
-    #[display("Loading credits")]
+    #[message("Loading credits")]
     LoadingCredits,
-    #[display("Loading people")]
+    #[message("Loading people")]
     LoadingPersons,
-    #[display("Loading person")]
+    #[message("Loading person")]
     LoadingPerson,
-    #[display("Loading watch history")]
+    #[message("Loading watch history")]
     LoadingHistory,
-    #[display("Loading person credits")]
+    #[message("Loading person credits")]
     LoadingPersonCredits,
-    #[display("Loading episodes")]
+    #[message("Loading episodes")]
     LoadingEpisodes,
-    #[display("Loading releases")]
+    #[message("Loading releases")]
     LoadingReleases,
-    #[display("Loading translations")]
+    #[message("Loading translations")]
     LoadingTranslations,
-    #[display("Loading episode cache")]
+    #[message("Loading episode cache")]
     LoadingEpisodeCache,
-    #[display("Clearing episode cache")]
+    #[message("Clearing episode cache")]
     PurgingEpisodeCache,
-    #[display("Loading season images")]
+    #[message("Loading season images")]
     LoadingSeasonImages,
-    #[display("Marking watched")]
+    #[message("Marking watched")]
     MarkingWatched,
-    #[display("Undoing watched")]
+    #[message("Undoing watched")]
     UndoingWatched,
-    #[display("Moving watch entry")]
+    #[message("Moving watch entry")]
     MovingWatched,
-    #[display("Switching between watched and ignored")]
+    #[message("Switching between watched and ignored")]
     SwitchingIgnored,
-    #[display("Skipping episode")]
+    #[message("Skipping episode")]
     SkippingEpisode,
-    #[display("Loading movies")]
+    #[message("Loading movies")]
     LoadingMovies,
-    #[display("Loading watch history")]
+    #[message("Loading watch history")]
     LoadingWatched,
-    #[display("Saving config")]
+    #[message("Saving config")]
     SavingConfig,
-    #[display("Removing watch")]
+    #[message("Removing watch")]
     RemovingWatched,
-    #[display("Removing movie")]
+    #[message("Removing movie")]
     RemovingMovie,
-    #[display("Untracking show")]
+    #[message("Untracking show")]
     UntrackingShow,
-    #[display("Updating movie tracking")]
+    #[message("Updating movie tracking")]
     UntrackingMovie,
-    #[display("Removing show")]
+    #[message("Removing show")]
     RemovingShow,
-    #[display("Syncing show")]
+    #[message("Syncing show")]
     SyncingShow,
-    #[display("Syncing episode")]
+    #[message("Syncing episode")]
     SyncingEpisode,
-    #[display("Syncing movie")]
+    #[message("Syncing movie")]
     SyncingMovie,
-    #[display("Syncing person")]
+    #[message("Syncing person")]
     SyncingPerson,
-    #[display("Deleting person")]
+    #[message("Deleting person")]
     DeletingPerson,
-    #[display("Syncing all media")]
+    #[message("Syncing all media")]
     SyncingAll,
-    #[display("Toggling remote source")]
+    #[message("Toggling remote source")]
     SettingRemoteEnabled,
-    #[display("Setting remote sync kinds")]
+    #[message("Setting remote sync kinds")]
     SettingRemoteSyncKinds,
-    #[display("Reordering remotes")]
+    #[message("Reordering remotes")]
     ReorderingRemotes,
-    #[display("Editing remotes")]
+    #[message("Editing remotes")]
     EditingRemotes,
-    #[display("Adding to up next")]
+    #[message("Adding to up next")]
     AddingPending,
-    #[display("Removing from up next")]
+    #[message("Removing from up next")]
     RemovingPending,
-    #[display("Selecting image")]
+    #[message("Selecting image")]
     SelectingImage,
-    #[display("Clearing image")]
+    #[message("Clearing image")]
     ClearingImage,
-    #[display("Setting language to {_0:?}")]
+    #[message("Setting language to {0:?}")]
     SettingLanguage(api::Locale),
-    #[display("Setting release dates")]
+    #[message("Setting release dates")]
     SettingReleaseFilters,
-    #[display("Setting specials handling to {_0}")]
+    #[message("Setting specials handling to {0}")]
     SettingIncludeSpecials(api::IncludeSpecials),
-    #[display("Setting air dates")]
+    #[message("Setting air dates")]
     SettingAirDateFilters,
-    #[display("Setting episode numbering")]
+    #[message("Setting episode numbering")]
     SettingNumbering,
-    #[display("Loading episode numbering")]
+    #[message("Loading episode numbering")]
     LoadingNumbering,
-    #[display("Setting automatic sync to {_0}")]
+    #[message("Setting automatic sync to {0}")]
     SettingAutoSync(bool),
-    #[display("Loading tasks")]
+    #[message("Loading tasks")]
     LoadingTasks,
-    #[display("Searching")]
+    #[message("Searching")]
     Searching,
-    #[display("Tracking show")]
+    #[message("Tracking show")]
     TrackingShow,
-    #[display("Tracking movie")]
+    #[message("Tracking movie")]
     TrackingMovie,
-    #[display("Setting outline style")]
+    #[message("Setting outline style")]
     SetOutlineStyle,
-    #[display("Capturing outline pointer")]
+    #[message("Capturing outline pointer")]
     CapturingOutlinePointer,
-    #[display("Releasing outline pointer")]
+    #[message("Releasing outline pointer")]
     ReleasingOutlinePointer,
-    #[display("Setting storage item")]
+    #[message("Setting storage item")]
     SetStorageItem,
-}
-
-pub(crate) trait CustomContext<T> {
-    fn context(self, message: Message) -> Result<T, Error>;
-}
-
-impl<T, E> CustomContext<T> for Result<T, E>
-where
-    Source: From<E>,
-{
-    #[inline]
-    fn context(self, message: Message) -> Result<T, Error> {
-        match self {
-            Ok(t) => Ok(t),
-            Err(e) => Err(Error {
-                message,
-                source: Some(Box::new(Source::from(e))),
-            }),
-        }
-    }
-}
-
-impl<T> CustomContext<T> for Option<T> {
-    #[inline]
-    fn context(self, message: Message) -> Result<T, Error> {
-        match self {
-            Some(value) => Ok(value),
-            None => Err(Error {
-                message,
-                source: None,
-            }),
-        }
-    }
 }
 
 impl Error {
@@ -220,54 +189,31 @@ impl Error {
     }
 }
 
-impl fmt::Display for Error {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        self.message.fmt(f)
-    }
-}
-
-impl fmt::Debug for Error {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("Error")
-            .field("message", &self.message.to_string())
-            .field("source", &self.source)
-            .finish()
-    }
-}
-
 impl From<web::Error> for Error {
-    fn from(e: web::Error) -> Self {
+    #[inline]
+    fn from(error: web::Error) -> Self {
         Error {
             message: Message::WebSocketError,
-            source: Some(Box::new(Source::Web(e))),
+            source: Some(Box::new(Source::from(error))),
         }
     }
 }
 
-#[derive(Debug)]
+#[derive(Debug, because::Source)]
 enum Source {
     Web(web::Error),
-    #[allow(unused)]
-    JsValue(JsValue),
+    Js(JsError),
+    NotJs(NotJsError),
 }
 
-impl From<web::Error> for Source {
-    fn from(e: web::Error) -> Self {
-        Source::Web(e)
-    }
-}
-
+/// Goes through [`JsError`] since the `Debug` of a [`JsValue`] includes the
+/// stack trace.
 impl From<JsValue> for Source {
-    fn from(e: JsValue) -> Self {
-        Source::JsValue(e)
-    }
-}
-
-impl core::error::Error for Error {
-    fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
-        match self.source.as_ref()?.as_ref() {
-            Source::Web(e) => Some(e),
-            Source::JsValue(..) => None,
+    #[inline]
+    fn from(value: JsValue) -> Self {
+        match JsError::try_from(value) {
+            Ok(error) => Source::Js(error),
+            Err(error) => Source::NotJs(error),
         }
     }
 }
